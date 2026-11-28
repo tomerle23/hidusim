@@ -613,16 +613,14 @@
                             </div>
                         </div>
 
-                        <!-- Tabs for the 6 result panels -->
+                        <!-- Tabs for the result panels -->
                         <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; justify-content: center;">
                             <button class="category-tab rt-tab active" data-rt-tab="exact-rashei">3. ראשי תיבות זהים</button>
                             <button class="category-tab rt-tab" data-rt-tab="exact-sofei">4. סופי תיבות זהים</button>
-                            <button class="category-tab rt-tab" data-rt-tab="anagram-rashei">5. אנגרמת ראשי תיבות</button>
-                            <button class="category-tab rt-tab" data-rt-tab="anagram-sofei">6. אנגרמת סופי תיבות</button>
-                            <button class="category-tab rt-tab" data-rt-tab="gematria-rashei">7. גימטריה ראשי תיבות</button>
-                            <button class="category-tab rt-tab" data-rt-tab="gematria-sofei">8. גימטריה סופי תיבות</button>
-                            <button class="category-tab rt-tab" data-rt-tab="words-anagram-rashei">9. הרכבת מילים מראשי תיבות</button>
-                            <button class="category-tab rt-tab" data-rt-tab="words-anagram-sofei">10. הרכבת מילים מסופי תיבות</button>
+                            <button class="category-tab rt-tab" data-rt-tab="gematria-rashei">5. גימטריה ראשי תיבות</button>
+                            <button class="category-tab rt-tab" data-rt-tab="gematria-sofei">6. גימטריה סופי תיבות</button>
+                            <button class="category-tab rt-tab" data-rt-tab="words-anagram-rashei">7. הרכבת מילים מראשי תיבות</button>
+                            <button class="category-tab rt-tab" data-rt-tab="words-anagram-sofei">8. הרכבת מילים מסופי תיבות</button>
                         </div>
 
                         <!-- Result panels -->
@@ -633,14 +631,6 @@
                         <div id="rt-panel-exact-sofei" class="rt-panel" style="display: none;">
                             <h3 style="font-size: 1.1rem; color: var(--accent-gold); margin-bottom: 0.5rem;"><i class="fa-solid fa-equals"></i> פסוקים עם סופי תיבות זהים (סדר זהה)</h3>
                             <div id="rt-list-exact-sofei" style="display: flex; flex-direction: column; gap: 0.75rem; font-family: var(--font-serif); font-size: 1.15rem; line-height: 1.7;"></div>
-                        </div>
-                        <div id="rt-panel-anagram-rashei" class="rt-panel" style="display: none;">
-                            <h3 style="font-size: 1.1rem; color: var(--accent-gold); margin-bottom: 0.5rem;"><i class="fa-solid fa-shuffle"></i> פסוקים עם אותן אותיות ראשי תיבות (סדר שונה)</h3>
-                            <div id="rt-list-anagram-rashei" style="display: flex; flex-direction: column; gap: 0.75rem; font-family: var(--font-serif); font-size: 1.15rem; line-height: 1.7;"></div>
-                        </div>
-                        <div id="rt-panel-anagram-sofei" class="rt-panel" style="display: none;">
-                            <h3 style="font-size: 1.1rem; color: var(--accent-gold); margin-bottom: 0.5rem;"><i class="fa-solid fa-shuffle"></i> פסוקים עם אותן אותיות סופי תיבות (סדר שונה)</h3>
-                            <div id="rt-list-anagram-sofei" style="display: flex; flex-direction: column; gap: 0.75rem; font-family: var(--font-serif); font-size: 1.15rem; line-height: 1.7;"></div>
                         </div>
                         <div id="rt-panel-gematria-rashei" class="rt-panel" style="display: none;">
                             <h3 style="font-size: 1.1rem; color: var(--accent-gold); margin-bottom: 0.5rem;"><i class="fa-solid fa-calculator"></i> פסוקים בעלי גימטריה זהה לראשי תיבות</h3>
@@ -713,7 +703,12 @@
                                 </div>
                                 <!-- Word pills -->
                                 <div style="margin-bottom: 1rem;">
-                                    <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.4rem;">ערך פר מילה <span style="background:var(--accent-gold);color:#1a1a2e;border-radius:4px;padding:0.05rem 0.3rem;font-size:0.75rem;font-weight:bold;">✦</span> = ספרות הערך הכולל</div>
+                                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
+                                        <div style="font-size: 0.85rem; color: var(--text-muted);">ערך פר מילה <span style="background:var(--accent-gold);color:#1a1a2e;border-radius:4px;padding:0.05rem 0.3rem;font-size:0.75rem;font-weight:bold;">✦</span> = ספרות הערך הכולל</div>
+                                        <button type="button" id="uva-gem-copy-marked-btn" style="background: var(--bg-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.2rem 0.55rem; font-size: 0.78rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent-gold); cursor: pointer; transition: all 0.2s;">
+                                            <i class="fa-solid fa-copy"></i> העתק
+                                        </button>
+                                    </div>
                                     <div id="uva-gem-words" style="display: flex; flex-wrap: wrap; gap: 0.4rem;"></div>
                                 </div>
                                 <!-- Matching verses -->
@@ -725,10 +720,11 @@
 
                             <!-- === COLUMN 2: WORD REPETITION === -->
                             <div style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.5rem;">
-                                <h3 style="color: var(--accent-gold); margin: 0 0 1rem 0; font-size: 1.25rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
-                                    <i class="fa-solid fa-arrows-rotate"></i> חזרת מילים
+                                <h3 id="uva-rep-header" title="לחץ להצגת כל הפסוקים של הביטויים המסומנים באדום" style="color: var(--accent-gold); margin: 0 0 1rem 0; font-size: 1.25rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; user-select: none;">
+                                    <span><i class="fa-solid fa-arrows-rotate"></i> חזרת מילים</span>
+                                    <span id="uva-rep-red-badge" style="display: none; font-size: 0.78rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: #ffe3e3; color: #c92a2a; border: 1px solid #ff8787; font-weight: 700;"></span>
                                 </h3>
-                                <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">מילים באדום = מופעות 2–6 פעמים בתנך</div>
+                                <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">מילים באדום = מופיעות 2–6 פעמים בתנ״ך (לחץ על "חזרת מילים" להצגת כולן מטה)</div>
                                 <!-- Singles -->
                                 <div style="margin-bottom: 0.75rem;">
                                     <div style="font-size: 0.85rem; font-weight: bold; color: var(--text-muted); margin-bottom: 0.3rem;">מילים בודדות</div>
@@ -791,18 +787,14 @@
                                 <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem;">
                                     <button class="uva-rt-tab category-tab active" data-uva-rt-tab="exact-rashei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">3. ראשי זהה <span id="uva-rt-cnt-er">(0)</span></button>
                                     <button class="uva-rt-tab category-tab" data-uva-rt-tab="exact-sofei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">4. סופי זהה <span id="uva-rt-cnt-es">(0)</span></button>
-                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="anagram-rashei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">5. אנגרמת ראשי <span id="uva-rt-cnt-ar">(0)</span></button>
-                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="anagram-sofei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">6. אנגרמת סופי <span id="uva-rt-cnt-as">(0)</span></button>
-                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="gem-rashei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">7. גימטריית ראשי <span id="uva-rt-cnt-gr">(0)</span></button>
-                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="gem-sofei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">8. גימטריית סופי <span id="uva-rt-cnt-gs">(0)</span></button>
-                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="words-rashei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">9. מילים מראשי <span id="uva-rt-cnt-wr">(0)</span></button>
-                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="words-sofei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">10. מילים מסופי <span id="uva-rt-cnt-ws">(0)</span></button>
+                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="gem-rashei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">5. גימטריית ראשי <span id="uva-rt-cnt-gr">(0)</span></button>
+                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="gem-sofei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">6. גימטריית סופי <span id="uva-rt-cnt-gs">(0)</span></button>
+                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="words-rashei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">7. מילים מראשי <span id="uva-rt-cnt-wr">(0)</span></button>
+                                    <button class="uva-rt-tab category-tab" data-uva-rt-tab="words-sofei" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">8. מילים מסופי <span id="uva-rt-cnt-ws">(0)</span></button>
                                 </div>
                                 <!-- Panels -->
                                 <div id="uva-rt-panel-exact-rashei" class="uva-rt-panel" style="display:block; max-height: 350px; overflow-y: auto; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.7;"></div>
                                 <div id="uva-rt-panel-exact-sofei" class="uva-rt-panel" style="display:none; max-height: 350px; overflow-y: auto; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.7;"></div>
-                                <div id="uva-rt-panel-anagram-rashei" class="uva-rt-panel" style="display:none; max-height: 350px; overflow-y: auto; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.7;"></div>
-                                <div id="uva-rt-panel-anagram-sofei" class="uva-rt-panel" style="display:none; max-height: 350px; overflow-y: auto; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.7;"></div>
                                 <div id="uva-rt-panel-gem-rashei" class="uva-rt-panel" style="display:none; max-height: 350px; overflow-y: auto; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.7;"></div>
                                 <div id="uva-rt-panel-gem-sofei" class="uva-rt-panel" style="display:none; max-height: 350px; overflow-y: auto; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.7;"></div>
                                 <div id="uva-rt-panel-words-rashei" class="uva-rt-panel" style="display:none; max-height: 420px; overflow-y: auto;"></div>
@@ -1119,12 +1111,15 @@
                     <!-- Display Options Bar -->
                     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
                         <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-                            <!-- Layout toggle (Split side-by-side vs Row-by-row) -->
-                            <div style="display: flex; background: var(--bg-secondary); border-radius: 20px; padding: 2px; border: 1px solid var(--border-color);">
-                                <button type="button" id="tp-layout-split" class="pv-toggle-btn active" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;">
-                                    <i class="fa-solid fa-columns"></i> צד לצד (פיצול מסך)
+                            <!-- Layout toggle (3 columns vs 2 columns vs Rows) -->
+                            <div style="display: flex; background: var(--bg-secondary); border-radius: 20px; padding: 2px; border: 1px solid var(--border-color); gap: 2px;">
+                                <button type="button" id="tp-layout-split3" class="pv-toggle-btn active" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;" title="פיצול ל-3 טורים: מקרא, פשט, והסבר במילים פשוטות">
+                                    <i class="fa-solid fa-table-columns"></i> 3 טורים (כולל הסבר פשוט)
                                 </button>
-                                <button type="button" id="tp-layout-rows" class="pv-toggle-btn" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);">
+                                <button type="button" id="tp-layout-split" class="pv-toggle-btn" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);" title="פיצול ל-2 טורים: מקרא ופשט">
+                                    <i class="fa-solid fa-columns"></i> 2 טורים
+                                </button>
+                                <button type="button" id="tp-layout-rows" class="pv-toggle-btn" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);" title="תצוגת שורה אחר שורה">
                                     <i class="fa-solid fa-bars"></i> שורה אחר שורה
                                 </button>
                             </div>
@@ -1453,6 +1448,9 @@
     <script src="parashot_data.js"></script>
     <script src="peshat_bereshit.js"></script>
     <script src="peshat_shemot.js"></script>
+    <script src="peshat_vayikra.js"></script>
+    <script src="peshat_bemidbar.js"></script>
+    <script src="peshat_devarim.js"></script>
     <script src="peshat_tehillim.js"></script>
     <script src="peshat_mishlei.js"></script>
     <script src="peshat_iyov.js"></script>
@@ -1466,6 +1464,13 @@
     <script src="peshat_nehemiah.js"></script>
     <script src="peshat_1chronicles.js"></script>
     <script src="peshat_2chronicles.js"></script>
+    <script src="peshat_joshua.js"></script>
+    <script src="peshat_judges.js"></script>
+    <script src="peshat_1sam.js"></script>
+    <script src="peshat_2sam.js"></script>
+    <script src="peshat_1kgs.js"></script>
+    <script src="peshat_2kgs.js"></script>
+    <script src="peshat_treiasar.js"></script>
     <script src="data.js"></script>
     <script src="parser.js"></script>
     <script src="app.js"></script>

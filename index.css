@@ -2110,6 +2110,52 @@ body[data-bg="dark"] .index-chapter-btn.has-commentaries:hover {
     width: 100%;
 }
 
+.tp-split-container.cols-3 {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1.25rem;
+}
+
+.tp-split-column-simple {
+    background: rgba(39, 174, 96, 0.035) !important;
+    border: 1px solid rgba(39, 174, 96, 0.28) !important;
+}
+
+.tp-col-simple-header {
+    color: #27ae60 !important;
+    border-bottom: 2px solid rgba(39, 174, 96, 0.4) !important;
+}
+
+.tp-split-simple-item {
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--border-radius-sm);
+    border-bottom: 1px dashed rgba(39, 174, 96, 0.25);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    line-height: 1.85;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background: rgba(39, 174, 96, 0.04);
+}
+
+.tp-split-simple-item:hover {
+    background: rgba(39, 174, 96, 0.12);
+}
+
+.tp-split-simple-item.tp-hover-sync {
+    background: rgba(39, 174, 96, 0.22) !important;
+    color: #1e824c !important;
+    border-radius: var(--border-radius-sm);
+}
+
+@media (max-width: 1100px) {
+    .tp-split-container.cols-3 {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
 .tp-split-column {
     background: rgba(var(--accent-gold-rgb), 0.025);
     border: 1px solid var(--border-color);
@@ -2458,3 +2504,43 @@ body[data-bg="dark"] .index-chapter-btn.has-commentaries:hover {
     border-color: #27ae60;
     border-style: solid;
 }
+
+/* Dual-layer simple peshat styles */
+.tp-peshat-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    width: 100%;
+}
+
+.tp-peshat-literal {
+    line-height: 1.6;
+    color: var(--text-primary);
+}
+
+.tp-simple-expl {
+    margin-top: 0.35rem;
+    padding: 0.6rem 0.9rem;
+    background: rgba(39, 174, 96, 0.08);
+    border-right: 3.5px solid #27ae60;
+    border-radius: var(--border-radius-sm, 6px);
+    font-size: 0.94em;
+    line-height: 1.65;
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.tp-simple-expl:hover {
+    background: rgba(39, 174, 96, 0.12);
+}
+
+.tp-simple-tag {
+    font-weight: 700;
+    color: #27ae60;
+    margin-left: 0.4rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+

@@ -4226,9 +4226,6 @@ function initRasheiTeivot() {
             // Build cache
             ensureCache();
 
-            const rasheiSorted = sortLetters(rashei);
-            const sofeiSorted = sortLetters(sofei);
-
             // 3. Exact rashei matches
             const exactRasheiMatches = State.rtCache.filter(c => c.rashei === rashei);
             renderVerseList(document.getElementById('rt-list-exact-rashei'), exactRasheiMatches);
@@ -4239,31 +4236,21 @@ function initRasheiTeivot() {
             renderVerseList(document.getElementById('rt-list-exact-sofei'), exactSofeiMatches);
             updateTabCount('exact-sofei', exactSofeiMatches.length);
 
-            // 5. Anagram rashei (same letters, different order - exclude exact matches)
-            const anagramRasheiMatches = State.rtCache.filter(c => c.rasheiSorted === rasheiSorted && c.rashei !== rashei);
-            renderVerseList(document.getElementById('rt-list-anagram-rashei'), anagramRasheiMatches);
-            updateTabCount('anagram-rashei', anagramRasheiMatches.length);
-
-            // 6. Anagram sofei (same letters, different order - exclude exact matches)
-            const anagramSofeiMatches = State.rtCache.filter(c => c.sofeiSorted === sofeiSorted && c.sofei !== sofei);
-            renderVerseList(document.getElementById('rt-list-anagram-sofei'), anagramSofeiMatches);
-            updateTabCount('anagram-sofei', anagramSofeiMatches.length);
-
-            // 7. Gematria rashei matches (same gematria value)
+            // 5. Gematria rashei matches (same gematria value)
             const gematriaRasheiMatches = State.rtCache.filter(c => c.rasheiGematria === rasheiGem);
             renderVerseList(document.getElementById('rt-list-gematria-rashei'), gematriaRasheiMatches);
             updateTabCount('gematria-rashei', gematriaRasheiMatches.length);
 
-            // 8. Gematria sofei matches (same gematria value)
+            // 6. Gematria sofei matches (same gematria value)
             const gemartriaSofeiMatches = State.rtCache.filter(c => c.sofeiGematria === sofeiGem);
             renderVerseList(document.getElementById('rt-list-gematria-sofei'), gemartriaSofeiMatches);
             updateTabCount('gematria-sofei', gemartriaSofeiMatches.length);
 
-            // 9. Words anagram from rashei
+            // 7. Words anagram from rashei
             const wordsRasheiCount = renderWordsAnagramList(document.getElementById('rt-list-words-anagram-rashei'), rashei);
             updateTabCount('words-anagram-rashei', wordsRasheiCount);
 
-            // 10. Words anagram from sofei
+            // 8. Words anagram from sofei
             const wordsSofeiCount = renderWordsAnagramList(document.getElementById('rt-list-words-anagram-sofei'), sofei);
             updateTabCount('words-anagram-sofei', wordsSofeiCount);
 
@@ -4276,12 +4263,10 @@ function initRasheiTeivot() {
             const labels = {
                 'exact-rashei': '3. ראשי תיבות זהים',
                 'exact-sofei': '4. סופי תיבות זהים',
-                'anagram-rashei': '5. אנגרמת ראשי תיבות',
-                'anagram-sofei': '6. אנגרמת סופי תיבות',
-                'gematria-rashei': '7. גימטריה ראשי תיבות',
-                'gematria-sofei': '8. גימטריה סופי תיבות',
-                'words-anagram-rashei': '9. הרכבת מילים מראשי תיבות',
-                'words-anagram-sofei': '10. הרכבת מילים מסופי תיבות'
+                'gematria-rashei': '5. גימטריה ראשי תיבות',
+                'gematria-sofei': '6. גימטריה סופי תיבות',
+                'words-anagram-rashei': '7. הרכבת מילים מראשי תיבות',
+                'words-anagram-sofei': '8. הרכבת מילים מסופי תיבות'
             };
             tab.textContent = `${labels[tabName]} (${count})`;
         }
@@ -4802,10 +4787,9 @@ function renderWordsAnagramList(container, letterString) {
             ANAGRAM_CATEGORIES_CONFIG.forEach(catConfig => {
                 const list = groupsByCat[catConfig.key];
                 if (!list || list.length === 0) return;
-                const wordsStr = list.map(w => `${w.word} (${w.count})`).join(', ');
-                sections.push(`${catConfig.name} (${list.length} מילים):\n${wordsStr}`);
+                sections.push(list.map(w => w.word).join(', '));
             });
-            plainText = sections.join('\n\n');
+            plainText = sections.join('\n');
         } else {
             const groupsByLength = {};
             matches.forEach(it => {
@@ -4816,10 +4800,9 @@ function renderWordsAnagramList(container, letterString) {
             const sections = [];
             sortedLens.forEach(l => {
                 const list = groupsByLength[l];
-                const wordsStr = list.map(w => `${w.word} (${w.count})`).join(', ');
-                sections.push(`מילים בנות ${l} אותיות (${list.length} מילים):\n${wordsStr}`);
+                sections.push(list.map(w => w.word).join(', '));
             });
-            plainText = sections.join('\n\n');
+            plainText = sections.join('\n');
         }
         window.copyPlainText(plainText, controlsDiv.querySelector('.anagram-copy-btn'));
     });
@@ -4895,9 +4878,6 @@ function runAutoAnalysis(text, containerId) {
     const rtExact = State.tanakhVerses.filter(v => v.rashei === rt).length;
     const stExact = State.tanakhVerses.filter(v => v.sofei === st).length;
     
-    const rtAnagramMatch = rt ? State.tanakhVerses.filter(v => v.rasheiSort === rt.split('').sort().join('')).length : 0;
-    const stAnagramMatch = st ? State.tanakhVerses.filter(v => v.sofeiSort === st.split('').sort().join('')).length : 0;
-    
     box.innerHTML = `
         <h3 style="margin-bottom: 1rem; color: var(--accent-gold); text-align: center; font-size: 1.3rem;"><i class="fa-solid fa-wand-magic-sparkles"></i> ניתוח אוטומטי לפסוק</h3>
         
@@ -4929,14 +4909,14 @@ function runAutoAnalysis(text, containerId) {
                 <div style="margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                     <div>
                         <strong>ראשי תיבות:</strong> <span style="color:var(--accent-gold); font-size:1.1rem; font-weight:bold;">${rt}</span> 
-                        <span style="font-size:0.85rem; color:var(--text-muted);">(גימטריה: ${rtScore} | פסוקים זהים: ${rtExact} | אנגרמה: ${rtAnagramMatch})</span>
+                        <span style="font-size:0.85rem; color:var(--text-muted);">(גימטריה: ${rtScore} | פסוקים זהים: ${rtExact})</span>
                     </div>
                     ${rt ? `<button type="button" class="category-tab" onclick="window.copyPlainText('${rt}', this);" style="padding: 0.15rem 0.5rem; font-size: 0.75rem; cursor: pointer; color: var(--accent-gold); border-color: var(--border-gold);"><i class="fa-solid fa-copy"></i> העתק</button>` : ''}
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                     <div>
                         <strong>סופי תיבות:</strong> <span style="color:var(--accent-gold); font-size:1.1rem; font-weight:bold;">${st}</span> 
-                        <span style="font-size:0.85rem; color:var(--text-muted);">(גימטריה: ${stScore} | פסוקים זהים: ${stExact} | אנגרמה: ${stAnagramMatch})</span>
+                        <span style="font-size:0.85rem; color:var(--text-muted);">(גימטריה: ${stScore} | פסוקים זהים: ${stExact})</span>
                     </div>
                     ${st ? `<button type="button" class="category-tab" onclick="window.copyPlainText('${st}', this);" style="padding: 0.15rem 0.5rem; font-size: 0.75rem; cursor: pointer; color: var(--accent-gold); border-color: var(--border-gold);"><i class="fa-solid fa-copy"></i> העתק</button>` : ''}
                 </div>
@@ -4951,6 +4931,8 @@ function initUnifiedAnalysis() {
     const input = document.getElementById('uva-input');
     const resultsContainer = document.getElementById('uva-results');
     if (!input || !resultsContainer) return;
+
+    let currentRedRepItems = [];
 
     // Local RT/ST helpers
     const sofitMap = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
@@ -5134,6 +5116,98 @@ function initUnifiedAnalysis() {
         panel.scrollIntoView({ behavior: 'smooth' });
     }
 
+    function showUvaDetailAllRedPhrases() {
+        const panel = document.getElementById('uva-detail-panel');
+        const titleEl = document.getElementById('uva-detail-title');
+        const contentEl = document.getElementById('uva-detail-content');
+        if (!panel || !titleEl || !contentEl) return;
+
+        titleEl.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i> חזרת מילים – ביטויים מסומנים באדום (${currentRedRepItems.length})`;
+
+        if (currentRedRepItems.length === 0) {
+            contentEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:2rem 0;">לא נמצאו ביטויים המסומנים באדום (2–6 מופעים בתנ״ך) בפסוק זה.</div>`;
+        } else {
+            contentEl.innerHTML = '';
+
+            const topBar = document.createElement('div');
+            topBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:1.15rem; flex-wrap:wrap; gap:0.5rem; border-bottom:1px solid var(--border-color); padding-bottom:0.5rem;';
+            topBar.innerHTML = `
+                <span style="font-size:0.95rem; color:var(--text-muted);">
+                    נמצאו <strong>${currentRedRepItems.length}</strong> ביטויים מסומנים באדום
+                </span>
+                <button type="button" class="category-tab uva-red-all-copy-btn" style="padding:0.25rem 0.65rem; font-size:0.82rem; color:var(--accent-gold); border-color:var(--border-gold); cursor:pointer;">
+                    <i class="fa-solid fa-copy"></i> העתק הכל
+                </button>
+            `;
+            contentEl.appendChild(topBar);
+
+            const copyAllBtn = topBar.querySelector('.uva-red-all-copy-btn');
+            if (copyAllBtn) {
+                copyAllBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const sections = currentRedRepItems.map(({ gram, matches }) => {
+                        const verseLines = matches.map(m => `${m.originalText} ${formatVerseSource(m)}`);
+                        return `${gram}\n${verseLines.join('\n')}`;
+                    });
+                    window.copyPlainText(sections.join('\n\n'), copyAllBtn);
+                });
+            }
+
+            const groupsContainer = document.createElement('div');
+            groupsContainer.className = 'uva-red-groups';
+            groupsContainer.style.cssText = 'display: flex; flex-direction: column; gap: 1.35rem;';
+
+            currentRedRepItems.forEach(({ gram, matches }) => {
+                const groupEl = document.createElement('div');
+                groupEl.className = 'uva-red-group';
+                groupEl.setAttribute('data-phrase', gram);
+
+                const groupHeader = document.createElement('div');
+                groupHeader.className = 'uva-red-group-header';
+                groupHeader.style.cssText = 'background: #ffe3e3; border-right: 4px solid #c92a2a; border-radius: var(--border-radius-sm); padding: 0.5rem 0.9rem; margin-bottom: 0.45rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;';
+                groupHeader.innerHTML = `
+                    <span class="uva-red-group-phrase" style="font-weight: 900; font-size: 1.15rem; color: #c92a2a;">${gram}</span>
+                    <span style="font-size: 0.85rem; font-weight: 700; color: #c92a2a;">(${matches.length} פסוקים)</span>
+                `;
+                groupEl.appendChild(groupHeader);
+
+                matches.forEach(match => {
+                    const sourceLabel = formatVerseSource(match);
+                    const itemEl = document.createElement('div');
+                    itemEl.className = 'uva-sub-verse-item';
+                    itemEl.style.cssText = 'padding:0.5rem; border-bottom:1px solid var(--border-color); cursor:pointer; transition:all 0.2s; font-family:var(--font-serif); font-size:1.15rem; color:var(--text-primary);';
+                    itemEl.innerHTML = `${match.originalText} <span style="color:var(--accent-gold); font-size:0.9rem; font-family:var(--font-sans); margin-right:0.25rem;">${sourceLabel}</span>`;
+                    itemEl.addEventListener('mouseenter', () => {
+                        itemEl.style.background = 'rgba(var(--accent-gold-rgb), 0.05)';
+                        itemEl.style.color = 'var(--accent-gold)';
+                    });
+                    itemEl.addEventListener('mouseleave', () => {
+                        itemEl.style.background = '';
+                        itemEl.style.color = '';
+                    });
+                    itemEl.addEventListener('click', () => {
+                        showUvaDetailVerse(match);
+                    });
+                    groupEl.appendChild(itemEl);
+                });
+
+                groupsContainer.appendChild(groupEl);
+            });
+
+            contentEl.appendChild(groupsContainer);
+        }
+
+        panel.style.display = 'block';
+        panel.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    const uvaRepHeader = document.getElementById('uva-rep-header');
+    if (uvaRepHeader) {
+        uvaRepHeader.addEventListener('click', () => {
+            showUvaDetailAllRedPhrases();
+        });
+    }
+
     // Helper to render matched verses lists in RT panel
     function renderRTMatches(containerId, list) {
         const container = document.getElementById(containerId);
@@ -5189,13 +5263,15 @@ function initUnifiedAnalysis() {
     function populateNgrams(containerId, list) {
         const container = document.getElementById(containerId);
         container.innerHTML = "";
+        const redItems = [];
         if (list.length === 0) {
             container.innerHTML = `<span style="color: var(--text-muted); font-size: 0.9rem;">אין מספיק מילים.</span>`;
-            return;
+            return redItems;
         }
         list.forEach(gram => {
             const regex = new RegExp('(^|[^א-ת])' + gram + '($|[^א-ת])');
-            const count = State.tanakhVerses.filter(v => regex.test(v.cleanText)).length;
+            const matches = State.tanakhVerses.filter(v => regex.test(v.cleanText));
+            const count = matches.length;
             
             const span = document.createElement('span');
             span.style.cssText = "cursor:pointer; padding:0.25rem 0.5rem; border-radius:var(--border-radius-sm); transition:all 0.2s; font-size:0.95rem; display:inline-block; margin:0.15rem;";
@@ -5205,6 +5281,7 @@ function initUnifiedAnalysis() {
                 span.style.border = '2px solid #ff8787';
                 span.style.fontWeight = '900';
                 span.style.color = '#c92a2a';
+                redItems.push({ gram, matches });
             } else {
                 span.style.background = 'var(--bg-secondary)';
                 span.style.border = '1px solid var(--border-gold)';
@@ -5216,6 +5293,7 @@ function initUnifiedAnalysis() {
             });
             container.appendChild(span);
         });
+        return redItems;
     }
 
     // Tab switching inside RT column
@@ -5250,6 +5328,22 @@ function initUnifiedAnalysis() {
         });
     }
 
+    let currentGemMarkedData = { verseText: '', score: 0, markedWords: [] };
+
+    const uvaGemCopyMarkedBtn = document.getElementById('uva-gem-copy-marked-btn');
+    if (uvaGemCopyMarkedBtn) {
+        uvaGemCopyMarkedBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const { verseText, score, markedWords } = currentGemMarkedData;
+            if (!verseText) return;
+            const markedStr = markedWords.length > 0
+                ? markedWords.map(w => `${w.word} (${w.scoreWord})`).join(', ')
+                : 'אין מילים מסומנות';
+            const copyText = `הפסוק ${verseText} ערכו בגימטריה ${score}, המילים האלו: ${markedStr}. הדבר מלמד אותנו שהם מהווים את מרכז הפסוק`;
+            window.copyPlainText(copyText, uvaGemCopyMarkedBtn);
+        });
+    }
+
     let uvaDebounce = null;
     input.addEventListener('input', () => {
         const val = input.value.trim();
@@ -5261,6 +5355,10 @@ function initUnifiedAnalysis() {
         clearTimeout(uvaDebounce);
         uvaDebounce = setTimeout(() => {
             if (!val) {
+                currentGemMarkedData = { verseText: '', score: 0, markedWords: [] };
+                currentRedRepItems = [];
+                const redBadge = document.getElementById('uva-rep-red-badge');
+                if (redBadge) redBadge.style.display = 'none';
                 resultsContainer.style.display = 'none';
                 document.getElementById('uva-detail-panel').style.display = 'none';
                 return;
@@ -5279,6 +5377,7 @@ function initUnifiedAnalysis() {
             const cleanText = stripNikud(val).replace(/[^א-ת\s]/g, "").replace(/\s+/g, " ").trim();
             const uvaGemWords = document.getElementById('uva-gem-words');
             uvaGemWords.innerHTML = "";
+            const markedWords = [];
             if (cleanText) {
                 const words = cleanText.split(' ');
                 words.forEach(word => {
@@ -5293,6 +5392,7 @@ function initUnifiedAnalysis() {
                     const span = document.createElement('span');
                     span.style.cssText = "cursor:pointer; padding:0.3rem 0.6rem; border:1px solid var(--border-gold); border-radius:var(--border-radius-sm); font-size:1.05rem; transition:all 0.2s; display:inline-block; margin:0.15rem;";
                     if (isDigitSubset) {
+                        markedWords.push({ word, scoreWord });
                         span.style.background = 'rgba(var(--accent-gold-rgb), 0.18)';
                         span.style.borderColor = 'var(--accent-gold)';
                         span.style.boxShadow = '0 0 6px rgba(var(--accent-gold-rgb), 0.35)';
@@ -5309,6 +5409,7 @@ function initUnifiedAnalysis() {
                     uvaGemWords.appendChild(span);
                 });
             }
+            currentGemMarkedData = { verseText: val, score, markedWords };
 
             // Matching verses
             const uvaGemMatches = document.getElementById('uva-gem-matches');
@@ -5358,32 +5459,55 @@ function initUnifiedAnalysis() {
             }
 
             // --- 2. WORD REPETITION ---
+            const allRedCollected = [];
             if (cleanText) {
                 const words = cleanText.split(' ').filter(w => w.length > 0);
                 
                 // Singles
-                populateNgrams('uva-rep-words', words);
+                allRedCollected.push(...populateNgrams('uva-rep-words', words));
 
                 // Pairs
                 const pairs = [];
                 for (let i = 0; i < words.length - 1; i++) {
                     pairs.push(words[i] + " " + words[i+1]);
                 }
-                populateNgrams('uva-rep-pairs', pairs);
+                allRedCollected.push(...populateNgrams('uva-rep-pairs', pairs));
 
                 // Triplets
                 const triplets = [];
                 for (let i = 0; i < words.length - 2; i++) {
                     triplets.push(words[i] + " " + words[i+1] + " " + words[i+2]);
                 }
-                populateNgrams('uva-rep-triplets', triplets);
+                allRedCollected.push(...populateNgrams('uva-rep-triplets', triplets));
 
                 // Quads
                 const quads = [];
                 for (let i = 0; i < words.length - 3; i++) {
                     quads.push(words[i] + " " + words[i+1] + " " + words[i+2] + " " + words[i+3]);
                 }
-                populateNgrams('uva-rep-quads', quads);
+                allRedCollected.push(...populateNgrams('uva-rep-quads', quads));
+            } else {
+                ['uva-rep-words', 'uva-rep-pairs', 'uva-rep-triplets', 'uva-rep-quads'].forEach(cid => {
+                    const c = document.getElementById(cid);
+                    if (c) c.innerHTML = `<span style="color: var(--text-muted); font-size: 0.9rem;">אין מספיק מילים.</span>`;
+                });
+            }
+
+            const seenRedGrams = new Set();
+            currentRedRepItems = allRedCollected.filter(item => {
+                if (seenRedGrams.has(item.gram)) return false;
+                seenRedGrams.add(item.gram);
+                return true;
+            });
+
+            const redBadge = document.getElementById('uva-rep-red-badge');
+            if (redBadge) {
+                if (currentRedRepItems.length > 0) {
+                    redBadge.textContent = `הצג הכל (${currentRedRepItems.length})`;
+                    redBadge.style.display = 'inline-block';
+                } else {
+                    redBadge.style.display = 'none';
+                }
             }
 
             // --- 3. RASHEI & SOFEI TEIVOT ---
@@ -5410,20 +5534,6 @@ function initUnifiedAnalysis() {
                 const exactSofei = State.rtCache.filter(c => c.sofei === sofei);
                 document.getElementById('uva-rt-cnt-es').textContent = `(${exactSofei.length})`;
                 renderRTMatches('uva-rt-panel-exact-sofei', exactSofei);
-
-                // Anagram Rashei
-                const rasheiSorted = sortLettersLocal(rashei);
-                const anagramRashei = State.rtCache.filter(c => c.rasheiSorted === rasheiSorted && c.rashei !== rashei);
-                const cntAr = document.getElementById('uva-rt-cnt-ar');
-                if (cntAr) cntAr.textContent = `(${anagramRashei.length})`;
-                renderRTMatches('uva-rt-panel-anagram-rashei', anagramRashei);
-
-                // Anagram Sofei
-                const sofeiSorted = sortLettersLocal(sofei);
-                const anagramSofei = State.rtCache.filter(c => c.sofeiSorted === sofeiSorted && c.sofei !== sofei);
-                const cntAs = document.getElementById('uva-rt-cnt-as');
-                if (cntAs) cntAs.textContent = `(${anagramSofei.length})`;
-                renderRTMatches('uva-rt-panel-anagram-sofei', anagramSofei);
 
                 // Gematria Rashei
                 const gemRashei = State.rtCache.filter(c => c.rasheiGematria === rasheiGem);
@@ -6600,6 +6710,15 @@ function initParashotView() {
         if (v.bookHeb === 'שמות' && typeof window.PeshatShemot !== 'undefined') {
             return window.PeshatShemot[pKey] || '';
         }
+        if (v.bookHeb === 'ויקרא' && typeof window.PeshatVayikra !== 'undefined') {
+            return window.PeshatVayikra[pKey] || '';
+        }
+        if (v.bookHeb === 'במדבר' && typeof window.PeshatBemidbar !== 'undefined') {
+            return window.PeshatBemidbar[pKey] || '';
+        }
+        if (v.bookHeb === 'דברים' && typeof window.PeshatDevarim !== 'undefined') {
+            return window.PeshatDevarim[pKey] || '';
+        }
         if (v.bookHeb === 'תהילים' && typeof window.PeshatTehillim !== 'undefined') {
             return window.PeshatTehillim[pKey] || '';
         }
@@ -6639,6 +6758,27 @@ function initParashotView() {
         if (v.bookHeb === 'דברי הימים ב' && typeof window.Peshat2Chronicles !== 'undefined') {
             return window.Peshat2Chronicles[pKey] || '';
         }
+        if (v.bookHeb === 'יהושע' && typeof window.PeshatJoshua !== 'undefined') {
+            return window.PeshatJoshua[pKey] || '';
+        }
+        if (v.bookHeb === 'שופטים' && typeof window.PeshatJudges !== 'undefined') {
+            return window.PeshatJudges[pKey] || '';
+        }
+        if (v.bookHeb === 'שמואל א' && typeof window.Peshat1Samuel !== 'undefined') {
+            return window.Peshat1Samuel[pKey] || '';
+        }
+        if (v.bookHeb === 'שמואל ב' && typeof window.Peshat2Samuel !== 'undefined') {
+            return window.Peshat2Samuel[pKey] || '';
+        }
+        if (v.bookHeb === 'מלכים א' && typeof window.Peshat1Kings !== 'undefined') {
+            return window.Peshat1Kings[pKey] || '';
+        }
+        if (v.bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') {
+            return window.Peshat2Kings[pKey] || '';
+        }
+        if (typeof window.PeshatTreiAsar !== 'undefined' && window.PeshatTreiAsar[v.bookHeb]) {
+            return window.PeshatTreiAsar[v.bookHeb][pKey] || '';
+        }
         return '';
     }
 
@@ -6657,7 +6797,14 @@ function initParashotView() {
                (bookHeb === 'עזרא' && typeof window.PeshatEzra !== 'undefined') ||
                (bookHeb === 'נחמיה' && typeof window.PeshatNehemiah !== 'undefined') ||
                (bookHeb === 'דברי הימים א' && typeof window.Peshat1Chronicles !== 'undefined') ||
-               (bookHeb === 'דברי הימים ב' && typeof window.Peshat2Chronicles !== 'undefined');
+               (bookHeb === 'דברי הימים ב' && typeof window.Peshat2Chronicles !== 'undefined') ||
+               (bookHeb === 'יהושע' && typeof window.PeshatJoshua !== 'undefined') ||
+               (bookHeb === 'שופטים' && typeof window.PeshatJudges !== 'undefined') ||
+               (bookHeb === 'שמואל א' && typeof window.Peshat1Samuel !== 'undefined') ||
+               (bookHeb === 'שמואל ב' && typeof window.Peshat2Samuel !== 'undefined') ||
+               (bookHeb === 'מלכים א' && typeof window.Peshat1Kings !== 'undefined') ||
+               (bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') ||
+               (typeof window.PeshatTreiAsar !== 'undefined' && Boolean(window.PeshatTreiAsar[bookHeb]));
     }
 
     // Copy text button
@@ -7185,6 +7332,7 @@ function initTanakhPeshatView() {
     const chapterPillsBox = document.getElementById('tp-chapter-pills-box');
     const searchInput = document.getElementById('tp-search-input');
     const searchClearBtn = document.getElementById('tp-search-clear-btn');
+    const layoutSplit3Btn = document.getElementById('tp-layout-split3');
     const layoutSplitBtn = document.getElementById('tp-layout-split');
     const layoutRowsBtn = document.getElementById('tp-layout-rows');
     const nikudWithBtn = document.getElementById('tp-nikud-with');
@@ -7211,7 +7359,7 @@ function initTanakhPeshatView() {
     const TpState = {
         book: 'בראשית',
         chapter: 1, // number (1, 2, ...) or 'all'
-        layout: 'split', // 'split' or 'rows'
+        layout: 'split3', // 'split3' (3 columns), 'split' (2 columns), or 'rows'
         withNikud: true,
         showVerseNumbers: true,
         fontSize: 22,
@@ -7374,6 +7522,15 @@ function initTanakhPeshatView() {
         if (v.bookHeb === 'שמות' && typeof window.PeshatShemot !== 'undefined') {
             return window.PeshatShemot[pKey] || '';
         }
+        if (v.bookHeb === 'ויקרא' && typeof window.PeshatVayikra !== 'undefined') {
+            return window.PeshatVayikra[pKey] || '';
+        }
+        if (v.bookHeb === 'במדבר' && typeof window.PeshatBemidbar !== 'undefined') {
+            return window.PeshatBemidbar[pKey] || '';
+        }
+        if (v.bookHeb === 'דברים' && typeof window.PeshatDevarim !== 'undefined') {
+            return window.PeshatDevarim[pKey] || '';
+        }
         if (v.bookHeb === 'תהילים' && typeof window.PeshatTehillim !== 'undefined') {
             return window.PeshatTehillim[pKey] || '';
         }
@@ -7413,12 +7570,36 @@ function initTanakhPeshatView() {
         if (v.bookHeb === 'דברי הימים ב' && typeof window.Peshat2Chronicles !== 'undefined') {
             return window.Peshat2Chronicles[pKey] || '';
         }
+        if (v.bookHeb === 'יהושע' && typeof window.PeshatJoshua !== 'undefined') {
+            return window.PeshatJoshua[pKey] || '';
+        }
+        if (v.bookHeb === 'שופטים' && typeof window.PeshatJudges !== 'undefined') {
+            return window.PeshatJudges[pKey] || '';
+        }
+        if (v.bookHeb === 'שמואל א' && typeof window.Peshat1Samuel !== 'undefined') {
+            return window.Peshat1Samuel[pKey] || '';
+        }
+        if (v.bookHeb === 'שמואל ב' && typeof window.Peshat2Samuel !== 'undefined') {
+            return window.Peshat2Samuel[pKey] || '';
+        }
+        if (v.bookHeb === 'מלכים א' && typeof window.Peshat1Kings !== 'undefined') {
+            return window.Peshat1Kings[pKey] || '';
+        }
+        if (v.bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') {
+            return window.Peshat2Kings[pKey] || '';
+        }
+        if (typeof window.PeshatTreiAsar !== 'undefined' && window.PeshatTreiAsar[v.bookHeb]) {
+            return window.PeshatTreiAsar[v.bookHeb][pKey] || '';
+        }
         return '';
     }
 
     function isPeshatAvailable(bookHeb) {
         return (bookHeb === 'בראשית' && typeof window.PeshatBereshit !== 'undefined') ||
                (bookHeb === 'שמות' && typeof window.PeshatShemot !== 'undefined') ||
+               (bookHeb === 'ויקרא' && typeof window.PeshatVayikra !== 'undefined') ||
+               (bookHeb === 'במדבר' && typeof window.PeshatBemidbar !== 'undefined') ||
+               (bookHeb === 'דברים' && typeof window.PeshatDevarim !== 'undefined') ||
                (bookHeb === 'תהילים' && typeof window.PeshatTehillim !== 'undefined') ||
                (bookHeb === 'משלי' && typeof window.PeshatMishlei !== 'undefined') ||
                (bookHeb === 'איוב' && typeof window.PeshatIyov !== 'undefined') ||
@@ -7431,7 +7612,14 @@ function initTanakhPeshatView() {
                (bookHeb === 'עזרא' && typeof window.PeshatEzra !== 'undefined') ||
                (bookHeb === 'נחמיה' && typeof window.PeshatNehemiah !== 'undefined') ||
                (bookHeb === 'דברי הימים א' && typeof window.Peshat1Chronicles !== 'undefined') ||
-               (bookHeb === 'דברי הימים ב' && typeof window.Peshat2Chronicles !== 'undefined');
+               (bookHeb === 'דברי הימים ב' && typeof window.Peshat2Chronicles !== 'undefined') ||
+               (bookHeb === 'יהושע' && typeof window.PeshatJoshua !== 'undefined') ||
+               (bookHeb === 'שופטים' && typeof window.PeshatJudges !== 'undefined') ||
+               (bookHeb === 'שמואל א' && typeof window.Peshat1Samuel !== 'undefined') ||
+               (bookHeb === 'שמואל ב' && typeof window.Peshat2Samuel !== 'undefined') ||
+               (bookHeb === 'מלכים א' && typeof window.Peshat1Kings !== 'undefined') ||
+               (bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') ||
+               (typeof window.PeshatTreiAsar !== 'undefined' && Boolean(window.PeshatTreiAsar[bookHeb]));
     }
 
     // Populate Book Select
@@ -7440,7 +7628,33 @@ function initTanakhPeshatView() {
             label: "חומשי תורה עם ביאור פשט מלא",
             books: [
                 { heb: "בראשית", subtitle: "ביאור מלא - 1,533 פסוקים" },
-                { heb: "שמות", subtitle: "ביאור מלא - 1,209 פסוקים" }
+                { heb: "שמות", subtitle: "ביאור מלא - 1,209 פסוקים" },
+                { heb: "ויקרא", subtitle: "ביאור מלא - 859 פסוקים" },
+                { heb: "במדבר", subtitle: "ביאור מלא - 1,289 פסוקים" },
+                { heb: "דברים", subtitle: "ביאור מלא - 955 פסוקים" }
+            ]
+        },
+        {
+            label: "נביאים עם ביאור פשט מלא",
+            books: [
+                { heb: "יהושע", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 658 פסוקים" },
+                { heb: "שופטים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 618 פסוקים" },
+                { heb: "שמואל א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 811 פסוקים" },
+                { heb: "שמואל ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 695 פסוקים" },
+                { heb: "מלכים א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 817 פסוקים" },
+                { heb: "מלכים ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 719 פסוקים" },
+                { heb: "הושע", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 197 פסוקים" },
+                { heb: "יואל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 73 פסוקים" },
+                { heb: "עמוס", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 146 פסוקים" },
+                { heb: "עובדיה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 21 פסוקים" },
+                { heb: "יונה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 48 פסוקים" },
+                { heb: "מיכה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 105 פסוקים" },
+                { heb: "נחום", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 47 פסוקים" },
+                { heb: "חבקוק", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 56 פסוקים" },
+                { heb: "צפניה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 53 פסוקים" },
+                { heb: "חגי", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 38 פסוקים" },
+                { heb: "זכריה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 211 פסוקים" },
+                { heb: "מלאכי", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 55 פסוקים" }
             ]
         },
         {
@@ -7462,21 +7676,10 @@ function initTanakhPeshatView() {
             ]
         },
         {
-            label: "חומשי תורה נוספים (ביאור בפיתוח)",
-            books: [
-                { heb: "ויקרא", subtitle: "טקסט מקראי" },
-                { heb: "במדבר", subtitle: "טקסט מקראי" },
-                { heb: "דברים", subtitle: "טקסט מקראי" }
-            ]
-        },
-        {
             label: "נביאים (ביאור בפיתוח)",
             books: [
-                { heb: "יהושע" }, { heb: "שופטים" }, { heb: "שמואל א" }, { heb: "שמואל ב" },
-                { heb: "מלכים א" }, { heb: "מלכים ב" }, { heb: "ישעיהו" }, { heb: "ירמיהו" },
-                { heb: "יחזקאל" }, { heb: "הושע" }, { heb: "יואל" }, { heb: "עמוס" },
-                { heb: "עובדיה" }, { heb: "יונה" }, { heb: "מיכה" }, { heb: "נחום" },
-                { heb: "חבקוק" }, { heb: "צפניה" }, { heb: "חגי" }, { heb: "זכריה" }, { heb: "מלאכי" }
+                { heb: "ישעיהו" }, { heb: "ירמיהו" },
+                { heb: "יחזקאל" }
             ]
         }
     ];
@@ -7617,27 +7820,52 @@ function initTanakhPeshatView() {
         });
     }
 
+    // Helper: update layout buttons styles
+    function updateLayoutButtonsUI() {
+        if (layoutSplit3Btn) {
+            const isSplit3 = TpState.layout === 'split3';
+            layoutSplit3Btn.classList.toggle('active', isSplit3);
+            layoutSplit3Btn.style.background = isSplit3 ? 'var(--accent-gold)' : 'transparent';
+            layoutSplit3Btn.style.color = isSplit3 ? '#1a1a2e' : 'var(--text-muted)';
+            layoutSplit3Btn.style.fontWeight = isSplit3 ? 'bold' : 'normal';
+        }
+        if (layoutSplitBtn) {
+            const isSplit2 = TpState.layout === 'split';
+            layoutSplitBtn.classList.toggle('active', isSplit2);
+            layoutSplitBtn.style.background = isSplit2 ? 'var(--accent-gold)' : 'transparent';
+            layoutSplitBtn.style.color = isSplit2 ? '#1a1a2e' : 'var(--text-muted)';
+            layoutSplitBtn.style.fontWeight = isSplit2 ? 'bold' : 'normal';
+        }
+        if (layoutRowsBtn) {
+            const isRows = TpState.layout === 'rows';
+            layoutRowsBtn.classList.toggle('active', isRows);
+            layoutRowsBtn.style.background = isRows ? 'var(--accent-gold)' : 'transparent';
+            layoutRowsBtn.style.color = isRows ? '#1a1a2e' : 'var(--text-muted)';
+            layoutRowsBtn.style.fontWeight = isRows ? 'bold' : 'normal';
+        }
+    }
+
     // Event: Layout Toggle
-    if (layoutSplitBtn && layoutRowsBtn) {
-        layoutSplitBtn.addEventListener('click', () => {
-            TpState.layout = 'split';
-            layoutSplitBtn.classList.add('active');
-            layoutSplitBtn.style.background = 'var(--accent-gold)';
-            layoutSplitBtn.style.color = '#1a1a2e';
-            layoutRowsBtn.classList.remove('active');
-            layoutRowsBtn.style.background = 'transparent';
-            layoutRowsBtn.style.color = 'var(--text-muted)';
+    if (layoutSplit3Btn) {
+        layoutSplit3Btn.addEventListener('click', () => {
+            TpState.layout = 'split3';
+            updateLayoutButtonsUI();
             renderView();
         });
+    }
 
+    if (layoutSplitBtn) {
+        layoutSplitBtn.addEventListener('click', () => {
+            TpState.layout = 'split';
+            updateLayoutButtonsUI();
+            renderView();
+        });
+    }
+
+    if (layoutRowsBtn) {
         layoutRowsBtn.addEventListener('click', () => {
             TpState.layout = 'rows';
-            layoutRowsBtn.classList.add('active');
-            layoutRowsBtn.style.background = 'var(--accent-gold)';
-            layoutRowsBtn.style.color = '#1a1a2e';
-            layoutSplitBtn.classList.remove('active');
-            layoutSplitBtn.style.background = 'transparent';
-            layoutSplitBtn.style.color = 'var(--text-muted)';
+            updateLayoutButtonsUI();
             renderView();
         });
     }
@@ -7728,7 +7956,18 @@ function initTanakhPeshatView() {
 
         const peshat = getVersePeshat(v);
         if (peshat) {
-            detailPeshat.innerHTML = `<strong>ביאור הפשט:</strong> ${peshat}`;
+            const layers = parsePeshatLayers(peshat);
+            if (layers.hasSimple) {
+                detailPeshat.innerHTML = `
+                    <div style="margin-bottom: 0.6rem;"><strong>ביאור הפשט:</strong> ${layers.literal}</div>
+                    <div class="tp-simple-expl" style="margin-top: 0.5rem; padding: 0.65rem 0.95rem; background: rgba(39, 174, 96, 0.08); border-right: 3.5px solid #27ae60; border-radius: 6px; line-height: 1.65;">
+                        <span class="tp-simple-tag" style="font-weight: 700; color: #27ae60; margin-left: 0.4rem;">💡 במילים פשוטות:</span>
+                        ${layers.simple}
+                    </div>
+                `;
+            } else {
+                detailPeshat.innerHTML = `<strong>ביאור הפשט:</strong> ${peshat}`;
+            }
             detailPeshat.style.display = 'block';
         } else {
             detailPeshat.style.display = 'none';
@@ -7746,6 +7985,39 @@ function initTanakhPeshatView() {
         detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
+    function parsePeshatLayers(rawPeshat) {
+        if (!rawPeshat) return { literal: '', simple: '', hasSimple: false, raw: '' };
+        if (!rawPeshat.includes('tp-simple-expl')) {
+            return { literal: rawPeshat, simple: '', hasSimple: false, raw: rawPeshat };
+        }
+        const temp = document.createElement('div');
+        temp.innerHTML = rawPeshat;
+        const litEl = temp.querySelector('.tp-peshat-literal');
+        const simpEl = temp.querySelector('.tp-simple-expl');
+        
+        let literal = litEl ? litEl.innerHTML.trim() : rawPeshat;
+        let simple = '';
+        if (simpEl) {
+            const tag = simpEl.querySelector('.tp-simple-tag');
+            if (tag) tag.remove();
+            simple = simpEl.innerHTML.trim();
+        }
+        return {
+            literal: literal,
+            simple: simple,
+            hasSimple: Boolean(simple),
+            raw: rawPeshat
+        };
+    }
+
+    function htmlToPlainText(html) {
+        if (!html) return '';
+        if (!html.includes('<')) return html;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        return (tmp.innerText || tmp.textContent || '').trim();
+    }
+
     // Detail Panel Actions
     if (detailCopyBtn) {
         detailCopyBtn.addEventListener('click', () => {
@@ -7753,7 +8025,8 @@ function initTanakhPeshatView() {
             const v = TpState.selectedVerse;
             const src = formatVerseSource(v);
             const peshat = getVersePeshat(v);
-            const peshatStr = peshat ? `\n[ביאור פשט]: ${peshat}` : '';
+            const plainPeshat = peshat ? htmlToPlainText(peshat) : '';
+            const peshatStr = plainPeshat ? `\n[ביאור פשט]: ${plainPeshat}` : '';
             window.copyPlainText(`${v.originalText} (${src})${peshatStr}`, detailCopyBtn);
         });
     }
@@ -7814,7 +8087,8 @@ function initTanakhPeshatView() {
                 const peshat = getVersePeshat(v);
                 fullText += `(${vNum}) [מקרא]: ${text}\n`;
                 if (peshat) {
-                    fullText += `    [פשט]: ${peshat}\n`;
+                    const plainPeshat = htmlToPlainText(peshat);
+                    fullText += `    [פשט]: ${plainPeshat}\n`;
                 }
                 fullText += `\n`;
             });
@@ -7922,11 +8196,11 @@ function initTanakhPeshatView() {
 
         const hasPeshat = isPeshatAvailable(TpState.book);
 
-        if (TpState.layout === 'split') {
-            // Split screen layout: right column mikra, left column peshat
+        if (TpState.layout === 'split3' || TpState.layout === 'split') {
+            const is3Col = TpState.layout === 'split3';
             textContent.innerHTML = '';
             const splitContainer = document.createElement('div');
-            splitContainer.className = 'tp-split-container';
+            splitContainer.className = is3Col ? 'tp-split-container cols-3' : 'tp-split-container';
 
             // Right column: Mikra
             const colMikra = document.createElement('div');
@@ -7941,12 +8215,12 @@ function initTanakhPeshatView() {
             colMikraBody.className = 'tp-split-col-body';
             colMikra.appendChild(colMikraBody);
 
-            // Left column: Peshat
+            // Center / Left column: Peshat
             const colPeshat = document.createElement('div');
             colPeshat.className = 'tp-split-column';
             colPeshat.innerHTML = `
                 <div class="tp-split-col-header">
-                    <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט בלשון ימינו</span>
+                    <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
                     <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(עברית מודרנית ובהירה)</span>
                 </div>
             `;
@@ -7954,15 +8228,41 @@ function initTanakhPeshatView() {
             colPeshatBody.className = 'tp-split-col-body';
             colPeshat.appendChild(colPeshatBody);
 
+            // Leftmost column: Simple explanation ("במילים פשוטות") - only in 3-column mode
+            let colSimple = null;
+            let colSimpleBody = null;
+            if (is3Col) {
+                colSimple = document.createElement('div');
+                colSimple.className = 'tp-split-column tp-split-column-simple';
+                colSimple.innerHTML = `
+                    <div class="tp-split-col-header tp-col-simple-header">
+                        <span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span>
+                        <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">(הסבר פשוט לכל אדם)</span>
+                    </div>
+                `;
+                colSimpleBody = document.createElement('div');
+                colSimpleBody.className = 'tp-split-col-body';
+                colSimple.appendChild(colSimpleBody);
+            }
+
             if (!hasPeshat) {
                 colPeshatBody.innerHTML = `
                     <div class="tp-notice-box" style="margin-top: 1rem;">
                         <div style="font-size: 1.6rem; margin-bottom: 0.5rem; color: var(--accent-gold);"><i class="fa-solid fa-circle-info"></i></div>
                         <div style="font-weight: bold; font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--text-primary);">ביאור פשט הטקסט</div>
-                        ביאור הפשט במילים פשוטות ומודרניות הושלם במלואו עבור <strong>חומש בראשית וחומש שמות וכל ספרי הכתובים</strong>.<br>
+                        ביאור הפשט במילים פשוטות ומודרניות הושלם במלואו עבור <strong>כל חמשת חומשי תורה וכל 13 ספרי הכתובים</strong>.<br>
                         הטקסט המקראי עבור <strong>ספר ${TpState.book}</strong> מוצג כסדרו מימין. ביאור פשט ייעודי לספר זה נמצא בהכנה.
                     </div>
                 `;
+                if (colSimpleBody) {
+                    colSimpleBody.innerHTML = `
+                        <div class="tp-notice-box" style="margin-top: 1rem;">
+                            <div style="font-size: 1.6rem; margin-bottom: 0.5rem; color: #27ae60;"><i class="fa-solid fa-lightbulb"></i></div>
+                            <div style="font-weight: bold; font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--text-primary);">במילים פשוטות</div>
+                            הסבר פשוט לכל אדם מוטמע במלואו ב<strong>מגילת רות</strong>, ויורחב בהדרגה לשאר ספרי התנ"ך.
+                        </div>
+                    `;
+                }
             }
 
             verses.forEach(v => {
@@ -7988,49 +8288,80 @@ function initTanakhPeshatView() {
                 }
                 colMikraBody.appendChild(divM);
 
-                // Verse Peshat element
+                // Verse Peshat & Simple elements
+                let divP = null;
+                let divS = null;
+
                 if (hasPeshat) {
                     const rawPeshat = getVersePeshat(v);
-                    const peshatText = TpState.searchQuery ? highlightQuery(rawPeshat, TpState.searchQuery) : rawPeshat;
+                    const layers = parsePeshatLayers(rawPeshat);
 
-                    const divP = document.createElement('div');
-                    divP.className = 'tp-split-peshat-item';
-                    divP.setAttribute('data-vkey', vKey);
-                    divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
-                    divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
+                    if (is3Col) {
+                        // In 3-column mode: Column 2 displays ONLY the literal peshat!
+                        const literalContent = layers.literal || '';
+                        const peshatText = TpState.searchQuery ? highlightQuery(literalContent, TpState.searchQuery) : literalContent;
 
-                    if (chapterPrefix) {
-                        const cDivP = document.createElement('div');
-                        cDivP.innerHTML = chapterPrefix;
-                        colPeshatBody.appendChild(cDivP);
+                        divP = document.createElement('div');
+                        divP.className = 'tp-split-peshat-item';
+                        divP.setAttribute('data-vkey', vKey);
+                        divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
+
+                        if (chapterPrefix) {
+                            const cDivP = document.createElement('div');
+                            cDivP.innerHTML = chapterPrefix;
+                            colPeshatBody.appendChild(cDivP);
+                        }
+                        colPeshatBody.appendChild(divP);
+
+                        // Column 3 displays the Simple Explanation
+                        const simpleContent = layers.simple || '';
+                        const simpleText = TpState.searchQuery ? highlightQuery(simpleContent, TpState.searchQuery) : simpleContent;
+
+                        divS = document.createElement('div');
+                        divS.className = 'tp-split-simple-item';
+                        divS.setAttribute('data-vkey', vKey);
+                        divS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        divS.innerHTML = `${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic; font-size: 0.88em;">הסבר במילים פשוטות יתווסף בהמשך</span>'}</div>`;
+
+                        if (chapterPrefix) {
+                            const cDivS = document.createElement('div');
+                            cDivS.innerHTML = chapterPrefix;
+                            colSimpleBody.appendChild(cDivS);
+                        }
+                        colSimpleBody.appendChild(divS);
+                    } else {
+                        // In 2-column mode: Column 2 displays rawPeshat (with the box underneath)
+                        const peshatText = TpState.searchQuery ? highlightQuery(rawPeshat, TpState.searchQuery) : rawPeshat;
+
+                        divP = document.createElement('div');
+                        divP.className = 'tp-split-peshat-item';
+                        divP.setAttribute('data-vkey', vKey);
+                        divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
+
+                        if (chapterPrefix) {
+                            const cDivP = document.createElement('div');
+                            cDivP.innerHTML = chapterPrefix;
+                            colPeshatBody.appendChild(cDivP);
+                        }
+                        colPeshatBody.appendChild(divP);
                     }
-                    colPeshatBody.appendChild(divP);
 
-                    // Synchronized Hover
-                    divM.addEventListener('mouseenter', () => {
-                        divM.classList.add('tp-hover-sync');
-                        divP.classList.add('tp-hover-sync');
+                    // Synchronized Hover and Click across all available columns
+                    const items = [divM, divP, divS].filter(Boolean);
+                    items.forEach(el => {
+                        el.addEventListener('mouseenter', () => {
+                            items.forEach(it => it.classList.add('tp-hover-sync'));
+                        });
+                        el.addEventListener('mouseleave', () => {
+                            items.forEach(it => it.classList.remove('tp-hover-sync'));
+                        });
+                        el.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            showDetail(v, divM);
+                        });
                     });
-                    divM.addEventListener('mouseleave', () => {
-                        divM.classList.remove('tp-hover-sync');
-                        divP.classList.remove('tp-hover-sync');
-                    });
-                    divP.addEventListener('mouseenter', () => {
-                        divM.classList.add('tp-hover-sync');
-                        divP.classList.add('tp-hover-sync');
-                    });
-                    divP.addEventListener('mouseleave', () => {
-                        divM.classList.remove('tp-hover-sync');
-                        divP.classList.remove('tp-hover-sync');
-                    });
-
-                    // Synchronized Click
-                    const handleClick = (e) => {
-                        e.stopPropagation();
-                        showDetail(v, divM);
-                    };
-                    divM.addEventListener('click', handleClick);
-                    divP.addEventListener('click', handleClick);
                 } else {
                     divM.addEventListener('click', (e) => {
                         e.stopPropagation();
@@ -8041,6 +8372,9 @@ function initTanakhPeshatView() {
 
             splitContainer.appendChild(colMikra);
             splitContainer.appendChild(colPeshat);
+            if (colSimple) {
+                splitContainer.appendChild(colSimple);
+            }
             textContent.appendChild(splitContainer);
         } else {
             // Rows layout: each verse is a card with biblical verse and peshat row
@@ -8097,7 +8431,8 @@ function initTanakhPeshatView() {
                     copyBtnCard.addEventListener('click', (e) => {
                         e.stopPropagation();
                         const src = formatVerseSource(v);
-                        const peshatStr = rawPeshat ? `\n[פשט]: ${rawPeshat}` : '';
+                        const plainPeshat = rawPeshat ? htmlToPlainText(rawPeshat) : '';
+                        const peshatStr = plainPeshat ? `\n[פשט]: ${plainPeshat}` : '';
                         window.copyPlainText(`${v.originalText} (${src})${peshatStr}`, copyBtnCard);
                     });
                 }
@@ -8177,6 +8512,7 @@ function initTanakhPeshatView() {
     window.renderTanakhPeshatView = renderView;
 
     // Initial setup
+    updateLayoutButtonsUI();
     updateChapterSelect();
     renderView();
 }
