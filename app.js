@@ -4672,6 +4672,7 @@ function renderAnagramCards(cardsContainer, matches, sourceText, sortMode, onPil
 // Render word anagram pills grouped by length or category
 function renderWordsAnagramList(container, letterString) {
     container.innerHTML = '';
+    container._anagramWords = [];
     if (!letterString) {
         container.innerHTML = '<div class="empty-state" style="padding: 1.5rem 0;"><p>אין אותיות לחישוב.</p></div>';
         return 0;
@@ -4694,6 +4695,8 @@ function renderWordsAnagramList(container, letterString) {
             }
         }
     }
+
+    container._anagramWords = matches.map(m => m.word);
 
     if (matches.length === 0) {
         container.innerHTML = '<div class="empty-state" style="padding: 1.5rem 0;"><p>לא נמצאו מילים במאגר התנ"ך בנות 3 אותיות ומעלה שניתן להרכיב מאותיות אלו.</p></div>';
@@ -5329,46 +5332,30 @@ function initUnifiedAnalysis() {
     }
 
     let currentGemMarkedData = { verseText: '', score: 0, markedWords: [] };
-
-    const uvaGemCopyMarkedBtn = document.getElementById('uva-gem-copy-marked-btn');
-    if (uvaGemCopyMarkedBtn) {
-        uvaGemCopyMarkedBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const { verseText, score, markedWords } = currentGemMarkedData;
-            if (!verseText) return;
-            const markedStr = markedWords.length > 0
-                ? markedWords.map(w => `${w.word} (${w.scoreWord})`).join(', ')
-                : 'אין מילים מסומנות';
-            const copyText = `הפסוק ${verseText} ערכו בגימטריה ${score}, המילים האלו: ${markedStr}. הדבר מלמד אותנו שהם מהווים את מרכז הפסוק`;
-            window.copyPlainText(copyText, uvaGemCopyMarkedBtn);
-        });
-    }
+    let currentUvaAnalysis = null;
+    let lastAiChidush = null;
 
     let uvaDebounce = null;
-    input.addEventListener('input', () => {
-        const val = input.value.trim();
-        
-        // Sync shared verse
-        State.sharedVerse = val;
-        localStorage.setItem('torah_shared_verse', val);
+    function runUnifiedAnalysis(val) {
+        if (!val) {
+            currentGemMarkedData = { verseText: '', score: 0, markedWords: [] };
+            currentRedRepItems = [];
+            currentUvaAnalysis = null;
+            lastAiChidush = null;
+            const redBadge = document.getElementById('uva-rep-red-badge');
+            if (redBadge) redBadge.style.display = 'none';
+            const aiOutPanel = document.getElementById('uva-ai-output-panel');
+            if (aiOutPanel) aiOutPanel.style.display = 'none';
+            resultsContainer.style.display = 'none';
+            document.getElementById('uva-detail-panel').style.display = 'none';
+            return;
+        }
 
-        clearTimeout(uvaDebounce);
-        uvaDebounce = setTimeout(() => {
-            if (!val) {
-                currentGemMarkedData = { verseText: '', score: 0, markedWords: [] };
-                currentRedRepItems = [];
-                const redBadge = document.getElementById('uva-rep-red-badge');
-                if (redBadge) redBadge.style.display = 'none';
-                resultsContainer.style.display = 'none';
-                document.getElementById('uva-detail-panel').style.display = 'none';
-                return;
-            }
-            
-            addToHistory('unified', val);
-            
-            resultsContainer.style.display = 'block';
+        addToHistory('unified', val);
 
-            // --- 1. GEMATRIA ---
+        resultsContainer.style.display = 'block';
+
+        // --- 1. GEMATRIA ---
             const score = calculateGematria(val);
             document.getElementById('uva-gem-total').textContent = score;
             document.getElementById('uva-gem-heb').textContent = `בגימטריה: ${numberToHebrew(score)}`;
@@ -5522,26 +5509,33 @@ function initUnifiedAnalysis() {
             const sofeiGem = sofei ? calculateGematria(sofei) : 0;
             document.getElementById('uva-rt-sofei-gem').textContent = sofeiGem;
 
+            let exactRashei = [];
+            let exactSofei = [];
+            let gemRashei = [];
+            let gemSofei = [];
+            let wordsFromRashei = [];
+            let wordsFromSofei = [];
+
             if (rashei || sofei) {
                 ensureCacheLocal();
 
                 // Exact Rashei
-                const exactRashei = State.rtCache.filter(c => c.rashei === rashei);
+                exactRashei = State.rtCache.filter(c => c.rashei === rashei);
                 document.getElementById('uva-rt-cnt-er').textContent = `(${exactRashei.length})`;
                 renderRTMatches('uva-rt-panel-exact-rashei', exactRashei);
 
                 // Exact Sofei
-                const exactSofei = State.rtCache.filter(c => c.sofei === sofei);
+                exactSofei = State.rtCache.filter(c => c.sofei === sofei);
                 document.getElementById('uva-rt-cnt-es').textContent = `(${exactSofei.length})`;
                 renderRTMatches('uva-rt-panel-exact-sofei', exactSofei);
 
                 // Gematria Rashei
-                const gemRashei = State.rtCache.filter(c => c.rasheiGematria === rasheiGem);
+                gemRashei = State.rtCache.filter(c => c.rasheiGematria === rasheiGem);
                 document.getElementById('uva-rt-cnt-gr').textContent = `(${gemRashei.length})`;
                 renderRTMatches('uva-rt-panel-gem-rashei', gemRashei);
 
                 // Gematria Sofei
-                const gemSofei = State.rtCache.filter(c => c.sofeiGematria === sofeiGem);
+                gemSofei = State.rtCache.filter(c => c.sofeiGematria === sofeiGem);
                 document.getElementById('uva-rt-cnt-gs').textContent = `(${gemSofei.length})`;
                 renderRTMatches('uva-rt-panel-gem-sofei', gemSofei);
 
@@ -5551,6 +5545,7 @@ function initUnifiedAnalysis() {
                     const cntWr = renderWordsAnagramList(wordsRasheiPanel, rashei);
                     const cntWrEl = document.getElementById('uva-rt-cnt-wr');
                     if (cntWrEl) cntWrEl.textContent = `(${cntWr})`;
+                    wordsFromRashei = wordsRasheiPanel._anagramWords || [];
                 }
 
                 // Words Sofei
@@ -5559,11 +5554,551 @@ function initUnifiedAnalysis() {
                     const cntWs = renderWordsAnagramList(wordsSofeiPanel, sofei);
                     const cntWsEl = document.getElementById('uva-rt-cnt-ws');
                     if (cntWsEl) cntWsEl.textContent = `(${cntWs})`;
+                    wordsFromSofei = wordsSofeiPanel._anagramWords || [];
                 }
             }
 
+            const matchedVerse = cleanText ? State.tanakhVerses.find(v => v.cleanText === cleanText) : null;
+            currentUvaAnalysis = {
+                verseText: val,
+                cleanText,
+                matchedVerse,
+                gematria: {
+                    score,
+                    hebrew: numberToHebrew(score),
+                    markedWords: currentGemMarkedData.markedWords.slice(),
+                    matchingVerses: gemMatches.slice(0, 8)
+                },
+                redRepetitions: currentRedRepItems.map(item => ({
+                    gram: item.gram,
+                    matches: item.matches.slice(0, 6)
+                })),
+                rasheiSofei: {
+                    rashei,
+                    rasheiGem,
+                    sofei,
+                    sofeiGem,
+                    exactRashei: exactRashei.slice(0, 5),
+                    exactSofei: exactSofei.slice(0, 5),
+                    gemRashei: gemRashei.slice(0, 5),
+                    gemSofei: gemSofei.slice(0, 5),
+                    wordsFromRashei: wordsFromRashei.slice(0, 25),
+                    wordsFromSofei: wordsFromSofei.slice(0, 25)
+                }
+            };
+    }
+
+    input.addEventListener('input', () => {
+        const val = input.value.trim();
+
+        // Sync shared verse
+        State.sharedVerse = val;
+        localStorage.setItem('torah_shared_verse', val);
+
+        clearTimeout(uvaDebounce);
+        uvaDebounce = setTimeout(() => {
+            runUnifiedAnalysis(val);
         }, 400);
     });
+
+    const uvaGemCopyMarkedBtn = document.getElementById('uva-gem-copy-marked-btn');
+    if (uvaGemCopyMarkedBtn) {
+        uvaGemCopyMarkedBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const { verseText, score, markedWords } = currentGemMarkedData;
+            if (!verseText) return;
+            const markedStr = markedWords.length > 0
+                ? markedWords.map(w => `${w.word} (${w.scoreWord})`).join(', ')
+                : 'אין מילים מסומנות';
+            const copyText = `הפסוק ${verseText} ערכו בגימטריה ${score}, המילים האלו: ${markedStr}. הדבר מלמד אותנו שהם מהווים את מרכז הפסוק`;
+            window.copyPlainText(copyText, uvaGemCopyMarkedBtn);
+        });
+    }
+
+    // --- Direct Gemini AI Chidush Generator ---
+    const GEMINI_KEY_STORAGE = 'torah_gemini_api_key';
+    const GEMINI_MODEL_STORAGE = 'torah_gemini_model';
+    const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+    const RETIRED_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.0-flash']);
+
+    const aiGenerateBtn = document.getElementById('uva-ai-generate-btn');
+    const aiSettingsBtn = document.getElementById('uva-ai-settings-btn');
+    const aiSettingsPanel = document.getElementById('uva-ai-settings-panel');
+    const aiSettingsNotice = document.getElementById('uva-ai-settings-notice');
+    const aiCloseSettingsBtn = document.getElementById('uva-ai-close-settings-btn');
+    const aiKeyInput = document.getElementById('uva-ai-api-key-input');
+    const aiModelSelect = document.getElementById('uva-ai-model-select');
+    const aiRefreshModelsBtn = document.getElementById('uva-ai-refresh-models-btn');
+    const aiExtraPromptInput = document.getElementById('uva-ai-extra-prompt');
+    const aiSaveKeyBtn = document.getElementById('uva-ai-save-key-btn');
+    const aiClearKeyBtn = document.getElementById('uva-ai-clear-key-btn');
+    const aiKeyStatus = document.getElementById('uva-ai-key-status');
+
+    const aiOutputPanel = document.getElementById('uva-ai-output-panel');
+    const aiModelBadge = document.getElementById('uva-ai-model-badge');
+    const aiLoadingEl = document.getElementById('uva-ai-loading');
+    const aiErrorEl = document.getElementById('uva-ai-error');
+    const aiContentEl = document.getElementById('uva-ai-content');
+    const aiRegenBtn = document.getElementById('uva-ai-regen-btn');
+    const aiCopyBtn = document.getElementById('uva-ai-copy-btn');
+    const aiToScribeBtn = document.getElementById('uva-ai-to-scribe-btn');
+    const aiCloseBtn = document.getElementById('uva-ai-close-btn');
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatMultiline(str) {
+        return escapeHtml(str).replace(/\r?\n/g, '<br>');
+    }
+
+    function ensureSelectOption(selectEl, value, label) {
+        if (!selectEl || !value) return;
+        if (!Array.from(selectEl.options).some(o => o.value === value)) {
+            const opt = document.createElement('option');
+            opt.value = value;
+            opt.textContent = label || value;
+            selectEl.appendChild(opt);
+        }
+    }
+
+    function updateAiKeyStatusUi() {
+        const savedKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+        if (aiKeyStatus) {
+            if (savedKey) {
+                aiKeyStatus.textContent = 'מחובר ✓';
+                aiKeyStatus.style.background = 'rgba(39, 174, 96, 0.14)';
+                aiKeyStatus.style.color = '#1e8449';
+            } else {
+                aiKeyStatus.textContent = 'לא הוגדר';
+                aiKeyStatus.style.background = 'rgba(128, 128, 128, 0.15)';
+                aiKeyStatus.style.color = 'var(--text-muted)';
+            }
+        }
+        if (aiModelSelect) {
+            let savedModel = localStorage.getItem(GEMINI_MODEL_STORAGE);
+            if (!savedModel || RETIRED_GEMINI_MODELS.has(savedModel)) {
+                savedModel = DEFAULT_GEMINI_MODEL;
+                localStorage.setItem(GEMINI_MODEL_STORAGE, savedModel);
+            }
+            ensureSelectOption(aiModelSelect, savedModel, savedModel);
+            aiModelSelect.value = savedModel;
+        }
+    }
+
+    async function fetchAvailableGeminiModels(apiKey, { excludeModel = '' } = {}) {
+        const key = (apiKey || '').trim();
+        if (!key) return null;
+        try {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+            if (!res.ok) return null;
+            const data = await res.json();
+            const excludedWords = ['embedding', 'tts', 'audio', 'image', 'veo', 'robotics'];
+            const eligible = (data?.models || [])
+                .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+                .map(m => ({
+                    id: String(m.name || '').replace(/^models\//, ''),
+                    label: m.displayName ? `${m.displayName} (${String(m.name || '').replace(/^models\//, '')})` : String(m.name || '').replace(/^models\//, '')
+                }))
+                .filter(m => {
+                    const low = m.id.toLowerCase();
+                    return low.startsWith('gemini-') && !excludedWords.some(w => low.includes(w));
+                });
+
+            if (eligible.length === 0) return null;
+
+            const currentVal = aiModelSelect ? aiModelSelect.value : '';
+            let chosenObj = eligible.find(m => m.id === currentVal && m.id !== excludeModel && !RETIRED_GEMINI_MODELS.has(m.id));
+            if (!chosenObj) {
+                chosenObj = eligible.find(m => m.id === DEFAULT_GEMINI_MODEL && m.id !== excludeModel);
+            }
+            if (!chosenObj) {
+                const flashCandidates = eligible
+                    .filter(m => m.id !== excludeModel && m.id.toLowerCase().includes('flash') && !m.id.toLowerCase().includes('lite'))
+                    .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+                chosenObj = flashCandidates[0] || eligible.find(m => m.id !== excludeModel) || eligible[0];
+            }
+
+            if (aiModelSelect) {
+                aiModelSelect.innerHTML = '';
+                eligible.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.id;
+                    opt.textContent = m.label;
+                    aiModelSelect.appendChild(opt);
+                });
+                aiModelSelect.value = chosenObj.id;
+            }
+            localStorage.setItem(GEMINI_MODEL_STORAGE, chosenObj.id);
+            return chosenObj.id;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    updateAiKeyStatusUi();
+
+    if (aiSettingsBtn && aiSettingsPanel) {
+        aiSettingsBtn.addEventListener('click', () => {
+            const isHidden = aiSettingsPanel.style.display === 'none';
+            aiSettingsPanel.style.display = isHidden ? 'block' : 'none';
+            if (aiSettingsNotice) aiSettingsNotice.style.display = 'none';
+            if (isHidden && aiKeyInput) {
+                aiKeyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+            }
+        });
+    }
+
+    if (aiCloseSettingsBtn && aiSettingsPanel) {
+        aiCloseSettingsBtn.addEventListener('click', () => {
+            aiSettingsPanel.style.display = 'none';
+        });
+    }
+
+    if (aiModelSelect) {
+        aiModelSelect.addEventListener('change', () => {
+            localStorage.setItem(GEMINI_MODEL_STORAGE, aiModelSelect.value);
+        });
+    }
+
+    if (aiRefreshModelsBtn) {
+        aiRefreshModelsBtn.addEventListener('click', async () => {
+            const key = (aiKeyInput && aiKeyInput.value.trim()) || (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+            if (!key) {
+                if (aiSettingsNotice) {
+                    aiSettingsNotice.textContent = 'הזן מפתח Gemini API תחילה כדי לטעון את המודלים הזמינים לחשבונך.';
+                    aiSettingsNotice.style.display = 'block';
+                }
+                return;
+            }
+            aiRefreshModelsBtn.disabled = true;
+            const chosen = await fetchAvailableGeminiModels(key);
+            aiRefreshModelsBtn.disabled = false;
+            if (aiSettingsNotice) {
+                aiSettingsNotice.textContent = chosen
+                    ? `רשימת המודלים עודכנה בהצלחה! נבחר: ${chosen}`
+                    : 'לא ניתן היה לשלוף את רשימת המודלים כרגע. בדוק את תקינות המפתח.';
+                aiSettingsNotice.style.display = 'block';
+            }
+        });
+    }
+
+    if (aiSaveKeyBtn) {
+        aiSaveKeyBtn.addEventListener('click', () => {
+            const keyVal = aiKeyInput ? aiKeyInput.value.trim() : '';
+            if (!keyVal) {
+                if (aiSettingsNotice) {
+                    aiSettingsNotice.textContent = 'אנא הדבק מפתח Gemini API תקין לפני השמירה.';
+                    aiSettingsNotice.style.display = 'block';
+                }
+                return;
+            }
+            localStorage.setItem(GEMINI_KEY_STORAGE, keyVal);
+            if (aiModelSelect) {
+                localStorage.setItem(GEMINI_MODEL_STORAGE, aiModelSelect.value);
+            }
+            if (aiSettingsNotice) aiSettingsNotice.style.display = 'none';
+            updateAiKeyStatusUi();
+            if (aiSettingsPanel) aiSettingsPanel.style.display = 'none';
+            fetchAvailableGeminiModels(keyVal);
+        });
+    }
+
+    if (aiClearKeyBtn) {
+        aiClearKeyBtn.addEventListener('click', () => {
+            localStorage.removeItem(GEMINI_KEY_STORAGE);
+            if (aiKeyInput) aiKeyInput.value = '';
+            updateAiKeyStatusUi();
+        });
+    }
+
+    function buildUvaAiPrompt(analysis, extraPrompt) {
+        const lines = [];
+        lines.push('אתה תלמיד חכם, פרשן ומעמיק בחידושי תורה בסגנון קלאסי וברור על פי ארבעת רבדי הפרד״ס (פשט, רמז, דרש, סוד).');
+        lines.push('כתוב חידוש תורה מקורי, עשיר ומעמיק בעברית על הפסוק הבא, השוזר בצורה טבעית ומשמעותית את הממצאים המדויקים שנאספו מהמערכת:');
+        lines.push('');
+        lines.push(`הפסוק: "${analysis.verseText}"`);
+        if (analysis.matchedVerse) {
+            const mv = analysis.matchedVerse;
+            lines.push(`מקור מזוהה: ${mv.bookHeb} פרק ${numberToHebrew(mv.chapter)} פסוק ${numberToHebrew(mv.verse)}${mv.parasha ? ` (פרשת ${mv.parasha}, עליית ${mv.aliyahName || 'ראשון'})` : ''}`);
+        }
+        lines.push('');
+        lines.push('--- ממצאי גימטריה ---');
+        lines.push(`גימטריה כוללת של הפסוק: ${analysis.gematria.score} (${analysis.gematria.hebrew})`);
+        if (analysis.gematria.markedWords.length > 0) {
+            lines.push(`מילים שספרותיהן כלולות בגימטריה הכוללת (✦ מרכז הפסוק): ${analysis.gematria.markedWords.map(w => `${w.word} (${w.scoreWord})`).join(', ')}`);
+        } else {
+            lines.push('מילים מסומנות ✦: אין בפסוק זה.');
+        }
+        if (analysis.gematria.matchingVerses.length > 0) {
+            lines.push('פסוקים באותה גימטריה:');
+            analysis.gematria.matchingVerses.forEach(m => {
+                lines.push(`- ${m.originalText} ${formatVerseSource(m)}`);
+            });
+        }
+        lines.push('');
+        lines.push('--- חזרת מילים וביטויים נדירים (2–6 מופעים בתנ״ך) ---');
+        if (analysis.redRepetitions.length > 0) {
+            analysis.redRepetitions.forEach(rep => {
+                lines.push(`ביטוי: "${rep.gram}" (${rep.matches.length} פסוקים):`);
+                rep.matches.forEach(m => {
+                    lines.push(`  • ${m.originalText} ${formatVerseSource(m)}`);
+                });
+            });
+        } else {
+            lines.push('לא נמצאו ביטויים נדירים (2–6 מופעים).');
+        }
+        lines.push('');
+        lines.push('--- ראשי תיבות וסופי תיבות ---');
+        lines.push(`ראשי תיבות: ${analysis.rasheiSofei.rashei || '-'} (גימטריה: ${analysis.rasheiSofei.rasheiGem})`);
+        if (analysis.rasheiSofei.exactRashei.length > 0) {
+            lines.push(`פסוקים בעלי ראשי תיבות זהים: ${analysis.rasheiSofei.exactRashei.map(x => `${x.verse.originalText} ${formatVerseSource(x.verse)}`).join(' | ')}`);
+        }
+        if (analysis.rasheiSofei.gemRashei.length > 0) {
+            lines.push(`פסוקים בגימטריית ראשי תיבות זהה: ${analysis.rasheiSofei.gemRashei.map(x => `${x.verse.originalText} ${formatVerseSource(x.verse)}`).join(' | ')}`);
+        }
+        if (analysis.rasheiSofei.wordsFromRashei.length > 0) {
+            lines.push(`מילים תנ״כיות שניתן להרכיב מאותיות ראשי התיבות: ${analysis.rasheiSofei.wordsFromRashei.join(', ')}`);
+        }
+        lines.push(`סופי תיבות: ${analysis.rasheiSofei.sofei || '-'} (גימטריה: ${analysis.rasheiSofei.sofeiGem})`);
+        if (analysis.rasheiSofei.exactSofei.length > 0) {
+            lines.push(`פסוקים בעלי סופי תיבות זהים: ${analysis.rasheiSofei.exactSofei.map(x => `${x.verse.originalText} ${formatVerseSource(x.verse)}`).join(' | ')}`);
+        }
+        if (analysis.rasheiSofei.gemSofei.length > 0) {
+            lines.push(`פסוקים בגימטריית סופי תיבות זהה: ${analysis.rasheiSofei.gemSofei.map(x => `${x.verse.originalText} ${formatVerseSource(x.verse)}`).join(' | ')}`);
+        }
+        if (analysis.rasheiSofei.wordsFromSofei.length > 0) {
+            lines.push(`מילים תנ״כיות שניתן להרכיב מאותיות סופי התיבות: ${analysis.rasheiSofei.wordsFromSofei.join(', ')}`);
+        }
+        if (extraPrompt) {
+            lines.push('');
+            lines.push(`הנחיה מיוחדת מהכותב: ${extraPrompt}`);
+        }
+        lines.push('');
+        lines.push('הנחיות קריטיות:');
+        lines.push('1. הסתמך אך ורק על הנתונים, הערכים הגימטריים והפסוקים האמיתיים שסופקו לעיל — אל תמציא גימטריות שגויות או פסוקים לא קיימים.');
+        lines.push('2. שזור את הפסוקים המקבילים, המילים המסומנות ✦ (כמרכז הפסוק), הביטויים האדומים וראשי/סופי התיבות לרעיון מאוחד ומשמעותי בכל אחד מארבעת הרבדים.');
+        lines.push('3. החזר תשובה בפורמט JSON תקין בלבד עם המפתחות המדויקים האלה (ללא מפתחות נוספים):');
+        lines.push('{"title": "כותרת מעוררת השראה לחידוש", "peshat": "ביאור הכתוב בפשטות ובהירות...", "remez": "הקשר הגימטריה, המילים המסומנות ✦, וראשי/סופי התיבות...", "derash": "קישור לפסוקים המקבילים וחזרת המילים כדרשה מוסרית/רעיונית...", "sod": "מבט פנימי ועומק רוחני המחבר את הכול למסר עליון..."}');
+        return lines.join('\n');
+    }
+
+    async function generateUvaAiChidush() {
+        const val = input.value.trim();
+        if (!val) {
+            if (aiSettingsPanel && aiSettingsNotice) {
+                aiSettingsPanel.style.display = 'block';
+                aiSettingsNotice.textContent = 'אנא הקלד או הדבק פסוק בתיבת הקלט לפני יצירת חידוש ב־AI.';
+                aiSettingsNotice.style.display = 'block';
+            }
+            input.focus();
+            return;
+        }
+
+        if (!currentUvaAnalysis || currentUvaAnalysis.verseText !== val) {
+            clearTimeout(uvaDebounce);
+            runUnifiedAnalysis(val);
+        }
+
+        const apiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+        if (!apiKey) {
+            if (aiSettingsPanel) aiSettingsPanel.style.display = 'block';
+            if (aiSettingsNotice) {
+                aiSettingsNotice.textContent = 'אנא הזן ושמור מפתח Gemini API כדי ליצור חידוש.';
+                aiSettingsNotice.style.display = 'block';
+            }
+            if (aiKeyInput) aiKeyInput.focus();
+            return;
+        }
+
+        let model = (aiModelSelect && aiModelSelect.value) || localStorage.getItem(GEMINI_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL;
+        if (RETIRED_GEMINI_MODELS.has(model)) {
+            model = DEFAULT_GEMINI_MODEL;
+            localStorage.setItem(GEMINI_MODEL_STORAGE, model);
+            if (aiModelSelect) aiModelSelect.value = model;
+        }
+        const extraPrompt = aiExtraPromptInput ? aiExtraPromptInput.value.trim() : '';
+
+        resultsContainer.style.display = 'block';
+        if (aiOutputPanel) aiOutputPanel.style.display = 'block';
+        if (aiModelBadge) aiModelBadge.textContent = model;
+        if (aiLoadingEl) aiLoadingEl.style.display = 'block';
+        if (aiErrorEl) aiErrorEl.style.display = 'none';
+        if (aiContentEl) aiContentEl.style.display = 'none';
+        if (aiGenerateBtn) aiGenerateBtn.disabled = true;
+        if (aiRegenBtn) aiRegenBtn.disabled = true;
+        if (aiOutputPanel) aiOutputPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        async function callGeminiGenerate(modelName, keyVal, promptText) {
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(keyVal)}`;
+            return fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: promptText }] }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        temperature: 0.8
+                    }
+                })
+            });
+        }
+
+        try {
+            const prompt = buildUvaAiPrompt(currentUvaAnalysis, extraPrompt);
+            let response = await callGeminiGenerate(model, apiKey, prompt);
+
+            if (response.status === 404) {
+                const fallbackModel = await fetchAvailableGeminiModels(apiKey, { excludeModel: model });
+                if (fallbackModel && fallbackModel !== model) {
+                    model = fallbackModel;
+                    if (aiModelBadge) aiModelBadge.textContent = model;
+                    response = await callGeminiGenerate(model, apiKey, prompt);
+                }
+            }
+
+            if (!response.ok) {
+                let errDetail = '';
+                try {
+                    const errJson = await response.json();
+                    errDetail = errJson?.error?.message || '';
+                } catch (_) {}
+                if (response.status === 400 || response.status === 401 || response.status === 403) {
+                    throw new Error(`מפתח ה־API אינו תקין או שנדחה (${response.status}). בדוק את המפתח בהגדרות Gemini API.`);
+                }
+                if (response.status === 429) {
+                    throw new Error('חריגה ממכסת הבקשות של Gemini API (429). המתן מעט ונסה שוב.');
+                }
+                throw new Error(`שגיאה מקריאת Gemini API (${response.status})${errDetail ? ': ' + errDetail : ''}`);
+            }
+
+            const data = await response.json();
+            const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+            if (!rawText.trim()) {
+                throw new Error('לא התקבל טקסט מתגובת Gemini. נסה להריץ שוב.');
+            }
+
+            let parsed = null;
+            try {
+                const cleaned = rawText.trim().replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+                parsed = JSON.parse(cleaned);
+            } catch (_) {
+                parsed = {
+                    title: `חידוש על הפסוק: ${currentUvaAnalysis.verseText}`,
+                    peshat: rawText.trim(),
+                    remez: '',
+                    derash: '',
+                    sod: ''
+                };
+            }
+
+            const title = (parsed.title || `חידוש על הפסוק: ${currentUvaAnalysis.verseText}`).trim();
+            const peshat = (parsed.peshat || '').trim();
+            const remez = (parsed.remez || '').trim();
+            const derash = (parsed.derash || '').trim();
+            const sod = (parsed.sod || '').trim();
+
+            const mv = currentUvaAnalysis.matchedVerse;
+            const sourceText = mv ? ` (${formatVerseSource(mv, false)})` : '';
+            const verseCoord = mv ? `${mv.bookHeb} ${mv.chapter}, ${mv.verse}` : currentUvaAnalysis.verseText;
+
+            const sectionBlocks = [
+                { tag: '[פ] פשט:', text: peshat },
+                { tag: '[ר] רמז:', text: remez },
+                { tag: '[ד] דרש:', text: derash },
+                { tag: '[ס] סוד:', text: sod }
+            ].filter(s => s.text);
+
+            const pardesBodyText = sectionBlocks.map(s => `${s.tag}\n${s.text}`).join('\n\n');
+            const plainText = `כותרת: ${title}\nפסוק: ${currentUvaAnalysis.verseText}${sourceText}\n\n${pardesBodyText}`;
+
+            lastAiChidush = { title, peshat, remez, derash, sod, pardesBodyText, plainText, verseCoord };
+
+            if (aiContentEl) {
+                const htmlSections = sectionBlocks.map(s => `
+                    <div style="margin-top: 1rem; padding: 0.9rem 1.1rem; background: var(--bg-primary); border-right: 3px solid var(--accent-gold); border-radius: var(--border-radius-sm);">
+                        <strong style="color: var(--accent-gold); display: block; margin-bottom: 0.35rem; font-family: var(--font-sans);">${escapeHtml(s.tag)}</strong>
+                        <div style="font-size: 1.12rem;">${formatMultiline(s.text)}</div>
+                    </div>
+                `).join('');
+
+                aiContentEl.innerHTML = `
+                    <h4 style="margin: 0 0 0.75rem 0; font-size: 1.35rem; color: var(--text-primary);">${escapeHtml(title)}</h4>
+                    ${htmlSections}
+                `;
+                aiContentEl.style.display = 'block';
+            }
+        } catch (err) {
+            if (aiErrorEl) {
+                aiErrorEl.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                        <span><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(err.message || 'שגיאה לא צפויה')}</span>
+                        <button type="button" class="uva-ai-open-settings-inline" style="background: var(--bg-primary); color: #c92a2a; border: 1px solid #ff8787; border-radius: var(--border-radius-sm); padding: 0.25rem 0.65rem; font-size: 0.82rem; cursor: pointer;">פתח הגדרות API</button>
+                    </div>
+                `;
+                const inlineOpenBtn = aiErrorEl.querySelector('.uva-ai-open-settings-inline');
+                if (inlineOpenBtn && aiSettingsPanel) {
+                    inlineOpenBtn.addEventListener('click', () => {
+                        aiSettingsPanel.style.display = 'block';
+                        if (aiKeyInput) aiKeyInput.focus();
+                    });
+                }
+                aiErrorEl.style.display = 'block';
+            }
+        } finally {
+            if (aiLoadingEl) aiLoadingEl.style.display = 'none';
+            if (aiGenerateBtn) aiGenerateBtn.disabled = false;
+            if (aiRegenBtn) aiRegenBtn.disabled = false;
+        }
+    }
+
+    if (aiGenerateBtn) {
+        aiGenerateBtn.addEventListener('click', () => generateUvaAiChidush());
+    }
+    if (aiRegenBtn) {
+        aiRegenBtn.addEventListener('click', () => generateUvaAiChidush());
+    }
+    if (aiCopyBtn) {
+        aiCopyBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (lastAiChidush && lastAiChidush.plainText) {
+                window.copyPlainText(lastAiChidush.plainText, aiCopyBtn);
+            }
+        });
+    }
+    if (aiToScribeBtn) {
+        aiToScribeBtn.addEventListener('click', () => {
+            if (!lastAiChidush) return;
+            const titleInput = document.getElementById('edit-title');
+            const verseEditInput = document.getElementById('edit-verse');
+            const contentInput = document.getElementById('edit-content');
+            if (titleInput) titleInput.value = lastAiChidush.title;
+            if (verseEditInput) {
+                verseEditInput.value = lastAiChidush.verseCoord;
+                verseEditInput.dispatchEvent(new Event('blur'));
+            }
+            if (contentInput) contentInput.value = lastAiChidush.pardesBodyText;
+
+            switchView('scribe-desk-view');
+            document.querySelectorAll('.nav-link').forEach(link => {
+                if (link.getAttribute('data-target') === 'scribe-desk-view') {
+                    link.classList.add('active');
+                } else {
+                    link.classList.remove('active');
+                }
+            });
+        });
+    }
+    if (aiCloseBtn && aiOutputPanel) {
+        aiCloseBtn.addEventListener('click', () => {
+            aiOutputPanel.style.display = 'none';
+        });
+    }
 }
 
 // --- History & Shared Verse Helpers ---
@@ -6346,6 +6881,7 @@ function initMultiVerseGematria() {
 // --- VIEW: PARASHOT & ALIYOT CONTINUOUS READING ---
 // ==========================================
 function initParashotView() {
+    const viewSection = document.getElementById('parashot-view');
     const scopeSingleBtn = document.getElementById('pv-scope-single');
     const scopeAllBtn = document.getElementById('pv-scope-all');
     const bookSelect = document.getElementById('pv-book-select');
@@ -6356,15 +6892,30 @@ function initParashotView() {
     const nextParashaBtn = document.getElementById('pv-next-parasha-btn');
     const aliyotLabel = document.getElementById('pv-aliyot-label');
     const aliyotTabsContainer = document.getElementById('pv-aliyot-tabs');
+    const layoutAlignedBtn = document.getElementById('pv-layout-aligned');
+    const layoutContinuousBtn = document.getElementById('pv-layout-continuous');
+    const layoutSplitBtn = document.getElementById('pv-layout-split');
+    const layoutRowsBtn = document.getElementById('pv-layout-rows');
+    const togglePeshatBtn = document.getElementById('pv-toggle-peshat');
+    const toggleSimpleBtn = document.getElementById('pv-toggle-simple');
     const nikudWithBtn = document.getElementById('pv-nikud-with');
     const nikudWithoutBtn = document.getElementById('pv-nikud-without');
-    const layoutContinuousBtn = document.getElementById('pv-layout-continuous');
-    const layoutVersesBtn = document.getElementById('pv-layout-verses');
+    const boldBtn = document.getElementById('pv-bold-btn');
+    const fontStyleBtn = document.getElementById('pv-font-style-btn');
+    const fontStyleText = document.getElementById('pv-font-style-text');
+    const justifyBtn = document.getElementById('pv-justify-btn');
+    const densityCompactBtn = document.getElementById('pv-density-compact');
+    const densityNormalBtn = document.getElementById('pv-density-normal');
+    const densityRelaxedBtn = document.getElementById('pv-density-relaxed');
+    const focusBtn = document.getElementById('pv-focus-btn');
+    const focusText = document.getElementById('pv-focus-text');
+    const widthToggleBtn = document.getElementById('pv-width-toggle-btn');
+    const widthToggleText = document.getElementById('pv-width-toggle-text');
     const showVerseNumbersCb = document.getElementById('pv-show-verse-numbers');
     const fontDecBtn = document.getElementById('pv-font-dec');
     const fontIncBtn = document.getElementById('pv-font-inc');
+    const fontSizeVal = document.getElementById('pv-font-size-val');
     const copyBtn = document.getElementById('pv-copy-btn');
-    const peshatToggleBtn = document.getElementById('pv-peshat-toggle');
     const textContent = document.getElementById('pv-text-content');
     const statsRibbon = document.getElementById('pv-stats-ribbon');
     const detailPanel = document.getElementById('pv-verse-detail-panel');
@@ -6388,21 +6939,157 @@ function initParashotView() {
         'all': 'של כל הפרשות'
     };
 
+    const PV_PREFS_KEY = 'parashot_display_prefs';
     const PvState = {
         scope: 'single', // 'single' (פרשה בודדת) or 'all' (כל הפרשות ברצף לפי עלייה)
         currentBook: 'בראשית',
         currentParashaNum: 1, // 1 to 54
         currentAliyah: 'all', // 'all', '1'..'7', 'maftir'
+        layout: 'aligned', // 'aligned' | 'continuous' | 'split' | 'rows'
+        showPeshat: true,
+        showSimple: true,
         withNikud: true,
-        layout: 'continuous', // 'continuous' or 'verses'
         showVerseNumbers: true,
-        showPeshat: false, // split-screen peshat mode
-        fontSize: parseFloat(localStorage.getItem('torah_pv_fontsize')) || 1.55,
+        fontSize: 22, // px (14..38)
+        isBold: false,
+        fontStyle: 'serif', // 'serif' | 'clean'
+        justified: false,
+        density: 'normal', // 'compact' | 'normal' | 'relaxed'
+        focusMode: false,
         selectedVerse: null
     };
 
-    // Apply saved font size
-    textContent.style.fontSize = `${PvState.fontSize}rem`;
+    function loadPvPrefs() {
+        try {
+            const raw = localStorage.getItem(PV_PREFS_KEY);
+            if (!raw) return;
+            const saved = JSON.parse(raw);
+            if (saved && typeof saved === 'object') {
+                if (saved.layout === 'verses') saved.layout = 'aligned';
+                if (['aligned', 'continuous', 'split', 'rows'].includes(saved.layout)) PvState.layout = saved.layout;
+                if (typeof saved.showPeshat === 'boolean') PvState.showPeshat = saved.showPeshat;
+                if (typeof saved.showSimple === 'boolean') PvState.showSimple = saved.showSimple;
+                if (typeof saved.withNikud === 'boolean') PvState.withNikud = saved.withNikud;
+                if (typeof saved.showVerseNumbers === 'boolean') PvState.showVerseNumbers = saved.showVerseNumbers;
+                if (typeof saved.fontSize === 'number' && saved.fontSize >= 14 && saved.fontSize <= 38) PvState.fontSize = saved.fontSize;
+                if (typeof saved.isBold === 'boolean') PvState.isBold = saved.isBold;
+                if (['serif', 'clean'].includes(saved.fontStyle)) PvState.fontStyle = saved.fontStyle;
+                if (typeof saved.justified === 'boolean') PvState.justified = saved.justified;
+                if (['compact', 'normal', 'relaxed'].includes(saved.density)) PvState.density = saved.density;
+            }
+        } catch (e) {}
+    }
+
+    function savePvPrefs() {
+        try {
+            localStorage.setItem(PV_PREFS_KEY, JSON.stringify({
+                layout: PvState.layout,
+                showPeshat: PvState.showPeshat,
+                showSimple: PvState.showSimple,
+                withNikud: PvState.withNikud,
+                showVerseNumbers: PvState.showVerseNumbers,
+                fontSize: PvState.fontSize,
+                isBold: PvState.isBold,
+                fontStyle: PvState.fontStyle,
+                justified: PvState.justified,
+                density: PvState.density
+            }));
+        } catch (e) {}
+    }
+
+    loadPvPrefs();
+
+    function applyPvTypographyClasses() {
+        textContent.classList.toggle('tp-bold-mode', PvState.isBold);
+        textContent.classList.toggle('tp-font-clean', PvState.fontStyle === 'clean');
+        textContent.classList.toggle('tp-justified', PvState.justified);
+        textContent.classList.remove('tp-density-compact', 'tp-density-normal', 'tp-density-relaxed');
+        textContent.classList.add(`tp-density-${PvState.density}`);
+        textContent.style.fontSize = `${PvState.fontSize}px`;
+        if (viewSection) {
+            viewSection.classList.toggle('tp-focus-mode', PvState.focusMode);
+        }
+    }
+
+    function syncPvControlsUI() {
+        if (scopeSingleBtn && scopeAllBtn) {
+            const isSingle = PvState.scope === 'single';
+            scopeSingleBtn.classList.toggle('active', isSingle);
+            scopeSingleBtn.style.background = isSingle ? 'var(--accent-gold)' : 'transparent';
+            scopeSingleBtn.style.color = isSingle ? '#1a1a2e' : 'var(--text-muted)';
+            scopeSingleBtn.style.fontWeight = isSingle ? 'bold' : 'normal';
+            scopeAllBtn.classList.toggle('active', !isSingle);
+            scopeAllBtn.style.background = !isSingle ? 'var(--accent-gold)' : 'transparent';
+            scopeAllBtn.style.color = !isSingle ? '#1a1a2e' : 'var(--text-muted)';
+            scopeAllBtn.style.fontWeight = !isSingle ? 'bold' : 'normal';
+        }
+
+        [
+            [layoutAlignedBtn, 'aligned'],
+            [layoutContinuousBtn, 'continuous'],
+            [layoutSplitBtn, 'split'],
+            [layoutRowsBtn, 'rows']
+        ].forEach(([btn, mode]) => {
+            if (!btn) return;
+            const isAct = PvState.layout === mode;
+            btn.classList.toggle('active', isAct);
+            btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        });
+
+        if (togglePeshatBtn) {
+            togglePeshatBtn.classList.toggle('active', PvState.showPeshat);
+            togglePeshatBtn.setAttribute('aria-pressed', PvState.showPeshat ? 'true' : 'false');
+            const st = togglePeshatBtn.querySelector('.tp-layer-state');
+            if (st) st.textContent = PvState.showPeshat ? 'מוצג' : 'מוסתר';
+        }
+        if (toggleSimpleBtn) {
+            toggleSimpleBtn.classList.toggle('active', PvState.showSimple);
+            toggleSimpleBtn.setAttribute('aria-pressed', PvState.showSimple ? 'true' : 'false');
+            const st = toggleSimpleBtn.querySelector('.tp-layer-state');
+            if (st) st.textContent = PvState.showSimple ? 'מוצג' : 'מוסתר';
+        }
+
+        if (nikudWithBtn && nikudWithoutBtn) {
+            nikudWithBtn.classList.toggle('active', PvState.withNikud);
+            nikudWithoutBtn.classList.toggle('active', !PvState.withNikud);
+        }
+
+        if (boldBtn) {
+            boldBtn.classList.toggle('active', PvState.isBold);
+            boldBtn.setAttribute('aria-pressed', PvState.isBold ? 'true' : 'false');
+        }
+
+        if (fontStyleBtn) {
+            const isClean = PvState.fontStyle === 'clean';
+            fontStyleBtn.classList.toggle('active', isClean);
+            fontStyleBtn.setAttribute('aria-pressed', isClean ? 'true' : 'false');
+            if (fontStyleText) fontStyleText.textContent = isClean ? 'גופן נקי' : 'גופן ספר';
+        }
+
+        if (justifyBtn) {
+            justifyBtn.classList.toggle('active', PvState.justified);
+            justifyBtn.setAttribute('aria-pressed', PvState.justified ? 'true' : 'false');
+        }
+
+        [
+            [densityCompactBtn, 'compact'],
+            [densityNormalBtn, 'normal'],
+            [densityRelaxedBtn, 'relaxed']
+        ].forEach(([btn, d]) => {
+            if (!btn) return;
+            btn.classList.toggle('active', PvState.density === d);
+        });
+
+        if (focusBtn) {
+            focusBtn.classList.toggle('active', PvState.focusMode);
+            focusBtn.setAttribute('aria-pressed', PvState.focusMode ? 'true' : 'false');
+            if (focusText) focusText.textContent = PvState.focusMode ? 'יציאה מקריאה נקייה' : 'קריאה נקייה';
+        }
+
+        if (showVerseNumbersCb) showVerseNumbersCb.checked = PvState.showVerseNumbers;
+        if (fontSizeVal) fontSizeVal.textContent = PvState.fontSize;
+        applyPvTypographyClasses();
+    }
 
     // Populate Parasha dropdown
     function updateParashaDropdown() {
@@ -6437,14 +7124,7 @@ function initParashotView() {
     if (scopeSingleBtn && scopeAllBtn) {
         scopeSingleBtn.addEventListener('click', () => {
             PvState.scope = 'single';
-            scopeSingleBtn.classList.add('active');
-            scopeSingleBtn.style.background = 'var(--accent-gold)';
-            scopeSingleBtn.style.color = '#1a1a2e';
-            scopeSingleBtn.style.fontWeight = 'bold';
-            scopeAllBtn.classList.remove('active');
-            scopeAllBtn.style.background = 'transparent';
-            scopeAllBtn.style.color = 'var(--text-muted)';
-            scopeAllBtn.style.fontWeight = 'normal';
+            syncPvControlsUI();
 
             if (parashaSelectWrap) parashaSelectWrap.style.display = 'flex';
             if (parashaNavBtns) parashaNavBtns.style.display = 'flex';
@@ -6458,14 +7138,7 @@ function initParashotView() {
 
         scopeAllBtn.addEventListener('click', () => {
             PvState.scope = 'all';
-            scopeAllBtn.classList.add('active');
-            scopeAllBtn.style.background = 'var(--accent-gold)';
-            scopeAllBtn.style.color = '#1a1a2e';
-            scopeAllBtn.style.fontWeight = 'bold';
-            scopeSingleBtn.classList.remove('active');
-            scopeSingleBtn.style.background = 'transparent';
-            scopeSingleBtn.style.color = 'var(--text-muted)';
-            scopeSingleBtn.style.fontWeight = 'normal';
+            syncPvControlsUI();
 
             if (parashaSelectWrap) parashaSelectWrap.style.display = 'none';
             if (parashaNavBtns) parashaNavBtns.style.display = 'none';
@@ -6555,59 +7228,116 @@ function initParashotView() {
         });
     }
 
-    // Display Toggles: Nikud
-    if (nikudWithBtn && nikudWithoutBtn) {
-        nikudWithBtn.addEventListener('click', () => {
-            PvState.withNikud = true;
-            nikudWithBtn.classList.add('active');
-            nikudWithBtn.style.background = 'var(--accent-gold)';
-            nikudWithBtn.style.color = '#1a1a2e';
-            nikudWithBtn.style.fontWeight = 'bold';
-            nikudWithoutBtn.classList.remove('active');
-            nikudWithoutBtn.style.background = 'transparent';
-            nikudWithoutBtn.style.color = 'var(--text-muted)';
-            nikudWithoutBtn.style.fontWeight = 'normal';
+    // Display Toggles: Layouts
+    [
+        [layoutAlignedBtn, 'aligned'],
+        [layoutContinuousBtn, 'continuous'],
+        [layoutSplitBtn, 'split'],
+        [layoutRowsBtn, 'rows']
+    ].forEach(([btn, mode]) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+            PvState.layout = mode;
+            savePvPrefs();
+            syncPvControlsUI();
             renderText();
         });
-        nikudWithoutBtn.addEventListener('click', () => {
-            PvState.withNikud = false;
-            nikudWithoutBtn.classList.add('active');
-            nikudWithoutBtn.style.background = 'var(--accent-gold)';
-            nikudWithoutBtn.style.color = '#1a1a2e';
-            nikudWithoutBtn.style.fontWeight = 'bold';
-            nikudWithBtn.classList.remove('active');
-            nikudWithBtn.style.background = 'transparent';
-            nikudWithBtn.style.color = 'var(--text-muted)';
-            nikudWithBtn.style.fontWeight = 'normal';
+    });
+
+    // Display Toggles: Independent Peshat & Simple layers
+    if (togglePeshatBtn) {
+        togglePeshatBtn.addEventListener('click', () => {
+            PvState.showPeshat = !PvState.showPeshat;
+            savePvPrefs();
+            syncPvControlsUI();
             renderText();
         });
     }
 
-    // Display Toggles: Layout
-    if (layoutContinuousBtn && layoutVersesBtn) {
-        layoutContinuousBtn.addEventListener('click', () => {
-            PvState.layout = 'continuous';
-            layoutContinuousBtn.classList.add('active');
-            layoutContinuousBtn.style.background = 'var(--accent-gold)';
-            layoutContinuousBtn.style.color = '#1a1a2e';
-            layoutContinuousBtn.style.fontWeight = 'bold';
-            layoutVersesBtn.classList.remove('active');
-            layoutVersesBtn.style.background = 'transparent';
-            layoutVersesBtn.style.color = 'var(--text-muted)';
-            layoutVersesBtn.style.fontWeight = 'normal';
+    if (toggleSimpleBtn) {
+        toggleSimpleBtn.addEventListener('click', () => {
+            PvState.showSimple = !PvState.showSimple;
+            savePvPrefs();
+            syncPvControlsUI();
             renderText();
         });
-        layoutVersesBtn.addEventListener('click', () => {
-            PvState.layout = 'verses';
-            layoutVersesBtn.classList.add('active');
-            layoutVersesBtn.style.background = 'var(--accent-gold)';
-            layoutVersesBtn.style.color = '#1a1a2e';
-            layoutVersesBtn.style.fontWeight = 'bold';
-            layoutContinuousBtn.classList.remove('active');
-            layoutContinuousBtn.style.background = 'transparent';
-            layoutContinuousBtn.style.color = 'var(--text-muted)';
-            layoutContinuousBtn.style.fontWeight = 'normal';
+    }
+
+    // Display Toggles: Nikud
+    if (nikudWithBtn && nikudWithoutBtn) {
+        nikudWithBtn.addEventListener('click', () => {
+            PvState.withNikud = true;
+            savePvPrefs();
+            syncPvControlsUI();
             renderText();
+        });
+        nikudWithoutBtn.addEventListener('click', () => {
+            PvState.withNikud = false;
+            savePvPrefs();
+            syncPvControlsUI();
+            renderText();
+        });
+    }
+
+    // Display Toggles: Bold, Font Style, Justify, Density, Focus, Width
+    if (boldBtn) {
+        boldBtn.addEventListener('click', () => {
+            PvState.isBold = !PvState.isBold;
+            savePvPrefs();
+            syncPvControlsUI();
+        });
+    }
+
+    if (fontStyleBtn) {
+        fontStyleBtn.addEventListener('click', () => {
+            PvState.fontStyle = PvState.fontStyle === 'serif' ? 'clean' : 'serif';
+            savePvPrefs();
+            syncPvControlsUI();
+        });
+    }
+
+    if (justifyBtn) {
+        justifyBtn.addEventListener('click', () => {
+            PvState.justified = !PvState.justified;
+            savePvPrefs();
+            syncPvControlsUI();
+        });
+    }
+
+    [
+        [densityCompactBtn, 'compact'],
+        [densityNormalBtn, 'normal'],
+        [densityRelaxedBtn, 'relaxed']
+    ].forEach(([btn, d]) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+            PvState.density = d;
+            savePvPrefs();
+            syncPvControlsUI();
+        });
+    });
+
+    if (focusBtn) {
+        focusBtn.addEventListener('click', () => {
+            PvState.focusMode = !PvState.focusMode;
+            syncPvControlsUI();
+        });
+    }
+
+    if (widthToggleBtn) {
+        widthToggleBtn.addEventListener('click', () => {
+            const mainContent = document.querySelector('.main-content');
+            if (!mainContent) return;
+            const isBoxed = mainContent.classList.toggle('boxed-view');
+            if (isBoxed) {
+                widthToggleBtn.classList.remove('active');
+                if (widthToggleText) widthToggleText.textContent = 'רוחב מרוכז';
+                widthToggleBtn.title = 'לחץ להרחבה על כל רוחב המסך';
+            } else {
+                widthToggleBtn.classList.add('active');
+                if (widthToggleText) widthToggleText.textContent = 'מסך רחב מלא';
+                widthToggleBtn.title = 'לחץ לצמצום לרוחב מרוכז';
+            }
         });
     }
 
@@ -6615,45 +7345,27 @@ function initParashotView() {
     if (showVerseNumbersCb) {
         showVerseNumbersCb.addEventListener('change', (e) => {
             PvState.showVerseNumbers = e.target.checked;
+            savePvPrefs();
             renderText();
         });
     }
 
-    // Peshat Split-Screen Toggle
-    if (peshatToggleBtn) {
-        peshatToggleBtn.addEventListener('click', () => {
-            PvState.showPeshat = !PvState.showPeshat;
-            if (PvState.showPeshat) {
-                peshatToggleBtn.classList.add('active');
-                peshatToggleBtn.style.background = 'var(--accent-gold)';
-                peshatToggleBtn.style.color = '#1a1a2e';
-                peshatToggleBtn.style.fontWeight = 'bold';
-            } else {
-                peshatToggleBtn.classList.remove('active');
-                peshatToggleBtn.style.background = 'transparent';
-                peshatToggleBtn.style.color = 'var(--text-muted)';
-                peshatToggleBtn.style.fontWeight = 'normal';
-            }
-            renderText();
-        });
-    }
-
-    // Font size controls
+    // Font size controls (14..38 px)
     if (fontDecBtn) {
         fontDecBtn.addEventListener('click', () => {
-            if (PvState.fontSize > 1.1) {
-                PvState.fontSize = Math.round((PvState.fontSize - 0.15) * 100) / 100;
-                textContent.style.fontSize = `${PvState.fontSize}rem`;
-                localStorage.setItem('torah_pv_fontsize', PvState.fontSize);
+            if (PvState.fontSize > 14) {
+                PvState.fontSize -= 2;
+                savePvPrefs();
+                syncPvControlsUI();
             }
         });
     }
     if (fontIncBtn) {
         fontIncBtn.addEventListener('click', () => {
-            if (PvState.fontSize < 2.5) {
-                PvState.fontSize = Math.round((PvState.fontSize + 0.15) * 100) / 100;
-                textContent.style.fontSize = `${PvState.fontSize}rem`;
-                localStorage.setItem('torah_pv_fontsize', PvState.fontSize);
+            if (PvState.fontSize < 38) {
+                PvState.fontSize += 2;
+                savePvPrefs();
+                syncPvControlsUI();
             }
         });
     }
@@ -6776,6 +7488,15 @@ function initParashotView() {
         if (v.bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') {
             return window.Peshat2Kings[pKey] || '';
         }
+        if (v.bookHeb === 'ישעיהו' && typeof window.PeshatIsaiah !== 'undefined') {
+            return window.PeshatIsaiah[pKey] || '';
+        }
+        if (v.bookHeb === 'ירמיהו' && typeof window.PeshatJeremiah !== 'undefined') {
+            return window.PeshatJeremiah[pKey] || '';
+        }
+        if (v.bookHeb === 'יחזקאל' && typeof window.PeshatEzekiel !== 'undefined') {
+            return window.PeshatEzekiel[pKey] || '';
+        }
         if (typeof window.PeshatTreiAsar !== 'undefined' && window.PeshatTreiAsar[v.bookHeb]) {
             return window.PeshatTreiAsar[v.bookHeb][pKey] || '';
         }
@@ -6785,6 +7506,9 @@ function initParashotView() {
     function isPeshatSupported(bookHeb) {
         return (bookHeb === 'בראשית' && typeof window.PeshatBereshit !== 'undefined') ||
                (bookHeb === 'שמות' && typeof window.PeshatShemot !== 'undefined') ||
+               (bookHeb === 'ויקרא' && typeof window.PeshatVayikra !== 'undefined') ||
+               (bookHeb === 'במדבר' && typeof window.PeshatBemidbar !== 'undefined') ||
+               (bookHeb === 'דברים' && typeof window.PeshatDevarim !== 'undefined') ||
                (bookHeb === 'תהילים' && typeof window.PeshatTehillim !== 'undefined') ||
                (bookHeb === 'משלי' && typeof window.PeshatMishlei !== 'undefined') ||
                (bookHeb === 'איוב' && typeof window.PeshatIyov !== 'undefined') ||
@@ -6804,7 +7528,79 @@ function initParashotView() {
                (bookHeb === 'שמואל ב' && typeof window.Peshat2Samuel !== 'undefined') ||
                (bookHeb === 'מלכים א' && typeof window.Peshat1Kings !== 'undefined') ||
                (bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') ||
+               (bookHeb === 'ישעיהו' && typeof window.PeshatIsaiah !== 'undefined') ||
+               (bookHeb === 'ירמיהו' && typeof window.PeshatJeremiah !== 'undefined') ||
+               (bookHeb === 'יחזקאל' && typeof window.PeshatEzekiel !== 'undefined') ||
                (typeof window.PeshatTreiAsar !== 'undefined' && Boolean(window.PeshatTreiAsar[bookHeb]));
+    }
+
+    function parsePeshatLayers(rawPeshat) {
+        if (!rawPeshat) return { literal: '', simple: '', hasSimple: false, raw: '' };
+        if (!rawPeshat.includes('tp-simple-expl')) {
+            return { literal: rawPeshat, simple: '', hasSimple: false, raw: rawPeshat };
+        }
+        const temp = document.createElement('div');
+        temp.innerHTML = rawPeshat;
+        const litEl = temp.querySelector('.tp-peshat-literal');
+        const simpEl = temp.querySelector('.tp-simple-expl');
+
+        let literal = litEl ? litEl.innerHTML.trim() : rawPeshat;
+        let simple = '';
+        if (simpEl) {
+            const tag = simpEl.querySelector('.tp-simple-tag');
+            if (tag) tag.remove();
+            simple = simpEl.innerHTML.trim();
+        }
+        return {
+            literal: literal,
+            simple: simple,
+            hasSimple: Boolean(simple),
+            raw: rawPeshat
+        };
+    }
+
+    function htmlToPlainText(html) {
+        if (!html) return '';
+        if (!html.includes('<')) return html;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        return (tmp.innerText || tmp.textContent || '').trim();
+    }
+
+    function formatPvLayerCopyText(rawPeshat, inlineIndent = true) {
+        if (!rawPeshat) return '';
+        const layers = parsePeshatLayers(rawPeshat);
+        const pad = inlineIndent ? '\n    ' : '\n';
+        let out = '';
+        if (PvState.showPeshat && layers.literal) {
+            const plainLit = htmlToPlainText(layers.literal);
+            if (plainLit) out += `${pad}[פשט]: ${plainLit}`;
+        }
+        if (PvState.showSimple && layers.simple) {
+            const plainSimp = htmlToPlainText(layers.simple);
+            if (plainSimp) out += `${pad}[במילים פשוטות]: ${plainSimp}`;
+        }
+        return out;
+    }
+
+    function getPvVerseKey(v) {
+        return `${v.bookHeb}_${v.chapter}_${v.verse}`;
+    }
+
+    function bindSyncedVerseGroup(elements, v, anchorEl) {
+        const list = elements.filter(Boolean);
+        list.forEach(el => {
+            el.addEventListener('mouseenter', () => {
+                list.forEach(it => it.classList.add('tp-hover-sync'));
+            });
+            el.addEventListener('mouseleave', () => {
+                list.forEach(it => it.classList.remove('tp-hover-sync'));
+            });
+            el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                showVerseDetail(v, anchorEl || list[0]);
+            });
+        });
     }
 
     // Copy text button
@@ -6816,15 +7612,20 @@ function initParashotView() {
             let fullText = '';
             const aliyahTypeStr = AliyahPluralHebrewNames[PvState.currentAliyah] || PvState.currentAliyah;
             const bookScopeStr = bookSelect.value === 'all' ? 'כל התורה' : `חומש ${bookSelect.value}`;
+            const noLayers = !PvState.showPeshat && !PvState.showSimple;
 
             const formatVerse = (v) => {
                 const text = PvState.withNikud ? v.originalText : v.cleanText;
                 const vNum = numberToHebrew(v.verse);
                 const peshatText = getVersePeshat(v);
-                if (PvState.showPeshat && peshatText) {
-                    return `(${vNum})\n[מקרא]: ${text}\n[פשט]: ${peshatText}\n`;
+                if (PvState.layout === 'continuous' && noLayers) {
+                    return PvState.showVerseNumbers ? `(${vNum}) ${text}` : text;
                 }
-                return PvState.showVerseNumbers ? `(${vNum}) ${text}` : text;
+                if (noLayers) {
+                    return PvState.showVerseNumbers ? `(${vNum}) ${text}` : text;
+                }
+                const layersStr = formatPvLayerCopyText(peshatText, true);
+                return `(${vNum}) [מקרא]: ${text}${layersStr}\n`;
             };
 
             if (PvState.scope === 'all') {
@@ -6837,7 +7638,7 @@ function initParashotView() {
                     const plainLines = g.verses.map(formatVerse);
 
                     fullText += `פרשת ${g.parasha.nameHeb} • ${g.aliyahLabel} (${rangeStr}):\n`;
-                    fullText += (PvState.layout === 'continuous' && !PvState.showPeshat ? plainLines.join(' ') : plainLines.join('\n')) + '\n\n';
+                    fullText += (PvState.layout === 'continuous' && noLayers ? plainLines.join(' ') : plainLines.join('\n')) + '\n\n';
                 });
             } else {
                 const g = groups[0];
@@ -6848,7 +7649,7 @@ function initParashotView() {
                 const plainLines = g.verses.map(formatVerse);
 
                 fullText = `ספר ${g.parasha.bookHeb} • פרשת ${g.parasha.nameHeb} • ${g.aliyahLabel} (${rangeStr}):\n\n` + 
-                    (PvState.layout === 'continuous' && !PvState.showPeshat ? plainLines.join(' ') : plainLines.join('\n'));
+                    (PvState.layout === 'continuous' && noLayers ? plainLines.join(' ') : plainLines.join('\n'));
             }
 
             window.copyPlainText(fullText.trim(), copyBtn);
@@ -6859,10 +7660,11 @@ function initParashotView() {
     if (detailCopyBtn) {
         detailCopyBtn.addEventListener('click', () => {
             if (!PvState.selectedVerse) return;
-            const src = formatVerseSource(PvState.selectedVerse);
-            const peshat = getVersePeshat(PvState.selectedVerse);
-            const peshatText = peshat ? `\n[פשט]: ${peshat}` : '';
-            window.copyPlainText(`${PvState.selectedVerse.originalText} ${src}${peshatText}`, detailCopyBtn);
+            const v = PvState.selectedVerse;
+            const src = formatVerseSource(v);
+            const peshat = getVersePeshat(v);
+            const layersStr = formatPvLayerCopyText(peshat, false);
+            window.copyPlainText(`${v.originalText} ${src}${layersStr}`, detailCopyBtn);
         });
     }
 
@@ -6893,13 +7695,12 @@ function initParashotView() {
     function showVerseDetail(v, el) {
         PvState.selectedVerse = v;
         // Highlight in text
-        textContent.querySelectorAll('.pv-selected, .pv-selected-sync').forEach(x => {
-            x.classList.remove('pv-selected');
-            x.classList.remove('pv-selected-sync');
+        textContent.querySelectorAll('.pv-selected, .pv-selected-sync, .tp-selected-sync').forEach(x => {
+            x.classList.remove('pv-selected', 'pv-selected-sync', 'tp-selected-sync');
         });
-        const vKey = `${v.chapter}_${v.verse}`;
-        textContent.querySelectorAll(`[data-vkey="${vKey}"]`).forEach(x => x.classList.add('pv-selected-sync'));
-        if (el) el.classList.add('pv-selected');
+        const vKey = getPvVerseKey(v);
+        textContent.querySelectorAll(`[data-vkey="${vKey}"]`).forEach(x => x.classList.add('tp-selected-sync'));
+        if (el) el.classList.add('tp-selected-sync');
 
         if (!detailPanel) return;
         const srcLabel = formatVerseSource(v, false);
@@ -6912,15 +7713,30 @@ function initParashotView() {
         const r = rFn ? rFn(v.originalText) : '';
         const s = sFn ? sFn(v.originalText) : '';
         const pText = getVersePeshat(v);
+        const layers = parsePeshatLayers(pText);
 
         let peshatHtml = '';
-        if (pText) {
-            peshatHtml = `
-                <div style="margin-top: 0.85rem; padding: 0.75rem 1rem; background: rgba(var(--accent-gold-rgb), 0.08); border-right: 4px solid var(--accent-gold); border-radius: 4px; font-family: var(--font-sans); font-size: 0.98rem; line-height: 1.7; color: var(--text-primary);">
-                    <div style="font-weight: bold; color: var(--accent-gold); font-size: 0.88rem; margin-bottom: 0.3rem;"><i class="fa-solid fa-comment-dots"></i> פשט הפסוק (עברית פשוטה):</div>
-                    ${pText}
-                </div>
-            `;
+        if (pText && (PvState.showPeshat || PvState.showSimple)) {
+            let innerLayers = '';
+            if (PvState.showPeshat && layers.literal) {
+                innerLayers += `
+                    <div style="padding: 0.7rem 1rem; background: rgba(var(--accent-gold-rgb), 0.08); border-right: 4px solid var(--accent-gold); border-radius: 4px; font-family: var(--font-sans); font-size: 0.98rem; line-height: 1.7; color: var(--text-primary); width: 100%; text-align: right;">
+                        <div style="font-weight: bold; color: var(--accent-gold); font-size: 0.88rem; margin-bottom: 0.25rem;"><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט:</div>
+                        ${layers.literal}
+                    </div>
+                `;
+            }
+            if (PvState.showSimple && layers.hasSimple) {
+                innerLayers += `
+                    <div class="tp-simple-expl" style="margin-top: 0.45rem; padding: 0.65rem 0.95rem; background: rgba(39, 174, 96, 0.08); border-right: 3.5px solid #27ae60; border-radius: 6px; line-height: 1.65; width: 100%; text-align: right;">
+                        <span class="tp-simple-tag" style="font-weight: 700; color: #27ae60; margin-left: 0.4rem;">💡 במילים פשוטות:</span>
+                        ${layers.simple}
+                    </div>
+                `;
+            }
+            if (innerLayers) {
+                peshatHtml = `<div style="width: 100%; margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem;">${innerLayers}</div>`;
+            }
         }
 
         detailMeta.innerHTML = `
@@ -6942,6 +7758,8 @@ function initParashotView() {
             textContent.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--text-muted);">טוען נתוני תנ"ך ופרשות...</div>';
             return;
         }
+
+        applyPvTypographyClasses();
 
         const groups = getGroupedParashotData();
         if (groups.length === 0) {
@@ -7019,12 +7837,23 @@ function initParashotView() {
         // Render main content
         textContent.innerHTML = '';
 
-        groups.forEach((g, gIdx) => {
+        const prepareVerse = (v, hasPeshat, showP, showS) => {
+            const vKey = getPvVerseKey(v);
+            const mikraText = PvState.withNikud ? v.originalText : v.cleanText;
+            const vNum = numberToHebrew(v.verse);
+            const cNum = numberToHebrew(v.chapter);
+            const rawPeshat = hasPeshat ? getVersePeshat(v) : '';
+            const layers = parsePeshatLayers(rawPeshat);
+            const peshatText = showP ? (layers.literal || '') : '';
+            const simpleText = showS ? (layers.simple || '') : '';
+            return { vKey, mikraText, vNum, cNum, rawPeshat, peshatText, simpleText };
+        };
+
+        groups.forEach((g) => {
             const firstV = g.verses[0];
             const lastV = g.verses[g.verses.length - 1];
             const rangeText = `${g.parasha.bookHeb} פרק ${numberToHebrew(firstV.chapter)} פסוק ${numberToHebrew(firstV.verse)} עד פרק ${numberToHebrew(lastV.chapter)} פסוק ${numberToHebrew(lastV.verse)}`;
 
-            // Header for Parasha in 'all' scope (or if viewing all parashot)
             if (PvState.scope === 'all') {
                 const parashaHeader = document.createElement('div');
                 parashaHeader.className = 'pv-parasha-divider';
@@ -7044,273 +7873,326 @@ function initParashotView() {
                 textContent.appendChild(parashaHeader);
             }
 
-            if (PvState.showPeshat) {
-                // Split Screen: Biblical text on RIGHT, Peshat on LEFT (in RTL grid)
+            const hasPeshat = isPeshatSupported(g.parasha.bookHeb);
+            const showP = PvState.showPeshat && hasPeshat;
+            const showS = PvState.showSimple && hasPeshat;
+            const activeCols = 1 + (showP ? 1 : 0) + (showS ? 1 : 0);
+            const colsClass = `cols-${activeCols}`;
+            const showAliyahHeaders = PvState.scope === 'single' && PvState.currentAliyah === 'all';
+
+            if (PvState.layout === 'aligned') {
+                const table = document.createElement('div');
+                table.className = `tp-aligned-table is-${colsClass}`;
+
+                const header = document.createElement('div');
+                header.className = `tp-aligned-header ${colsClass}`;
+                header.innerHTML = `
+                    <div class="tp-aligned-th">
+                        <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
+                        <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.8;">(פסוקי התורה)</span>
+                    </div>
+                    ${showP ? `
+                    <div class="tp-aligned-th">
+                        <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
+                        <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.8;">(עברית בהירה)</span>
+                    </div>` : ''}
+                    ${showS ? `
+                    <div class="tp-aligned-th tp-aligned-th-simple">
+                        <span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span>
+                        <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">(הסבר פשוט)</span>
+                    </div>` : ''}
+                `;
+                table.appendChild(header);
+
+                let currentAliyahGroup = null;
+                g.verses.forEach(v => {
+                    const { vKey, mikraText, vNum, cNum, peshatText, simpleText } = prepareVerse(v, hasPeshat, showP, showS);
+                    if (showAliyahHeaders && v.aliyah && v.aliyah !== currentAliyahGroup) {
+                        currentAliyahGroup = v.aliyah;
+                        const aName = AliyahHebrewNames[currentAliyahGroup] || `עלייה ${currentAliyahGroup}`;
+                        const banner = document.createElement('div');
+                        banner.className = 'tp-aligned-chapter-banner';
+                        banner.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName}</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal; font-family: var(--font-sans);">(פרק ${cNum} פסוק ${vNum})</span>`;
+                        table.appendChild(banner);
+                    }
+
+                    const vNumPrefix = PvState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span>` : '';
+                    const row = document.createElement('div');
+                    row.className = `tp-aligned-row ${colsClass}`;
+                    row.setAttribute('data-vkey', vKey);
+                    row.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
+
+                    let rowHtml = `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
+                    if (showP) {
+                        rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-peshat">${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div></div>`;
+                    }
+                    if (showS) {
+                        rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-simple">${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div></div>`;
+                    }
+                    row.innerHTML = rowHtml;
+                    row.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        showVerseDetail(v, row);
+                    });
+                    table.appendChild(row);
+                });
+
+                textContent.appendChild(table);
+            } else if (PvState.layout === 'continuous') {
+                const grid = document.createElement('div');
+                grid.className = `tp-continuous-grid ${colsClass}`;
+
+                const createContCol = (colClass, headerHtml) => {
+                    const col = document.createElement('div');
+                    col.className = `tp-continuous-col ${colClass}`;
+                    col.innerHTML = `<div class="tp-continuous-col-header">${headerHtml}</div>`;
+                    const flow = document.createElement('div');
+                    flow.className = 'tp-continuous-flow';
+                    col.appendChild(flow);
+                    return { col, flow };
+                };
+
+                const mikraCol = createContCol('tp-continuous-col-mikra', `<span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">(רציף)</span>`);
+                const peshatCol = showP ? createContCol('tp-continuous-col-peshat', `<span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">(רציף)</span>`) : null;
+                const simpleCol = showS ? createContCol('tp-continuous-col-simple', `<span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">(רציף)</span>`) : null;
+
+                let currentAliyahGroup = null;
+                g.verses.forEach((v, idx) => {
+                    const { vKey, mikraText, vNum, cNum, peshatText, simpleText } = prepareVerse(v, hasPeshat, showP, showS);
+                    let insertedAliyah = false;
+                    if (showAliyahHeaders && v.aliyah && v.aliyah !== currentAliyahGroup) {
+                        currentAliyahGroup = v.aliyah;
+                        insertedAliyah = true;
+                        const aName = AliyahHebrewNames[currentAliyahGroup] || `עלייה ${currentAliyahGroup}`;
+                        const addAliyahHead = (flow, suffix = '') => {
+                            const h = document.createElement('span');
+                            h.className = 'tp-cont-chapter-heading';
+                            h.innerHTML = `<i class="fa-solid fa-layer-group"></i> עליית ${aName}${suffix} <span style="font-size: 0.82em; opacity: 0.85; font-weight: normal; font-family: var(--font-sans);">(פרק ${cNum} פסוק ${vNum})</span>`;
+                            flow.appendChild(h);
+                        };
+                        addAliyahHead(mikraCol.flow);
+                        if (peshatCol) addAliyahHead(peshatCol.flow, ' - פשט');
+                        if (simpleCol) addAliyahHead(simpleCol.flow, ' - הסבר פשוט');
+                    }
+
+                    const vNumInline = PvState.showVerseNumbers ? `<span class="tp-verse-num-inline">(${vNum})</span>` : '';
+
+                    const spanM = document.createElement('span');
+                    spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
+                    spanM.setAttribute('data-vkey', vKey);
+                    spanM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
+                    spanM.innerHTML = `${vNumInline}${mikraText}`;
+                    if (idx > 0 && !insertedAliyah) mikraCol.flow.appendChild(document.createTextNode(' '));
+                    mikraCol.flow.appendChild(spanM);
+
+                    let spanP = null;
+                    if (peshatCol) {
+                        spanP = document.createElement('span');
+                        spanP.className = 'tp-cont-verse tp-cont-verse-peshat';
+                        spanP.setAttribute('data-vkey', vKey);
+                        spanP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        spanP.innerHTML = `${vNumInline}${peshatText || '—'}`;
+                        if (idx > 0 && !insertedAliyah) peshatCol.flow.appendChild(document.createTextNode(' '));
+                        peshatCol.flow.appendChild(spanP);
+                    }
+
+                    let spanS = null;
+                    if (simpleCol) {
+                        spanS = document.createElement('span');
+                        spanS.className = 'tp-cont-verse tp-cont-verse-simple';
+                        spanS.setAttribute('data-vkey', vKey);
+                        spanS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        spanS.innerHTML = `${vNumInline}${simpleText || '—'}`;
+                        if (idx > 0 && !insertedAliyah) simpleCol.flow.appendChild(document.createTextNode(' '));
+                        simpleCol.flow.appendChild(spanS);
+                    }
+
+                    bindSyncedVerseGroup([spanM, spanP, spanS], v, spanM);
+                });
+
+                grid.appendChild(mikraCol.col);
+                if (peshatCol) grid.appendChild(peshatCol.col);
+                if (simpleCol) grid.appendChild(simpleCol.col);
+                textContent.appendChild(grid);
+            } else if (PvState.layout === 'split') {
                 const splitContainer = document.createElement('div');
-                splitContainer.className = 'pv-split-container';
+                splitContainer.className = `tp-split-container ${colsClass}`;
 
                 const colMikra = document.createElement('div');
-                colMikra.className = 'pv-split-column pv-split-biblical';
-                colMikra.innerHTML = `<div class="pv-split-col-header"><i class="fa-solid fa-book-bible"></i> מקרא (פסוקי התורה)</div>`;
+                colMikra.className = 'tp-split-column';
+                colMikra.innerHTML = `
+                    <div class="tp-split-col-header">
+                        <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
+                        <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(פסוקי התורה)</span>
+                    </div>
+                `;
                 const colMikraBody = document.createElement('div');
-                colMikraBody.className = 'pv-split-col-body';
+                colMikraBody.className = 'tp-split-col-body';
                 colMikra.appendChild(colMikraBody);
 
-                const colPeshat = document.createElement('div');
-                colPeshat.className = 'pv-split-column pv-split-peshat';
-                colPeshat.innerHTML = `<div class="pv-split-col-header"><i class="fa-solid fa-comment-dots"></i> פשט הטקסט (ביאור בעברית פשוטה)</div>`;
-                const colPeshatBody = document.createElement('div');
-                colPeshatBody.className = 'pv-split-col-body';
-                colPeshat.appendChild(colPeshatBody);
-
-                splitContainer.appendChild(colMikra);
-                splitContainer.appendChild(colPeshat);
-                textContent.appendChild(splitContainer);
-
-                const hasPeshat = isPeshatSupported(g.parasha.bookHeb);
-
-                if (!hasPeshat) {
-                    colPeshatBody.innerHTML = `
-                        <div class="pv-peshat-notice">
-                            <div style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--accent-gold);"><i class="fa-solid fa-circle-info"></i></div>
-                            <div style="font-weight: bold; font-size: 1.05rem; margin-bottom: 0.5rem; color: var(--text-primary);">ביאור פשט הטקסט</div>
-                            ביאור הפשט במילים פשוטות זמין כעת במערכת עבור כל פרשות <strong>חומש בראשית וחומש שמות</strong> (2,742 פסוקים).<br>
-                            ביאור מפורט לשאר חומשי התורה (${g.parasha.bookHeb}) יתווסף בהמשך.
+                let colPeshat = null;
+                let colPeshatBody = null;
+                if (showP) {
+                    colPeshat = document.createElement('div');
+                    colPeshat.className = 'tp-split-column';
+                    colPeshat.innerHTML = `
+                        <div class="tp-split-col-header">
+                            <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
+                            <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(עברית בהירה)</span>
                         </div>
                     `;
+                    colPeshatBody = document.createElement('div');
+                    colPeshatBody.className = 'tp-split-col-body';
+                    colPeshat.appendChild(colPeshatBody);
                 }
 
-                if (PvState.layout === 'continuous') {
-                    let currentAliyahGroup = null;
-
-                    g.verses.forEach((v, idx) => {
-                        const vKey = `${v.chapter}_${v.verse}`;
-                        const pText = getVersePeshat(v);
-
-                        if (PvState.scope === 'single' && PvState.currentAliyah === 'all' && v.aliyah && v.aliyah !== currentAliyahGroup) {
-                            currentAliyahGroup = v.aliyah;
-                            const aName = AliyahHebrewNames[currentAliyahGroup] || `עלייה ${currentAliyahGroup}`;
-                            
-                            const divM = document.createElement('div');
-                            divM.className = 'pv-aliyah-divider';
-                            divM.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName}</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)})</span>`;
-                            colMikraBody.appendChild(divM);
-
-                            if (hasPeshat) {
-                                const divP = document.createElement('div');
-                                divP.className = 'pv-aliyah-divider';
-                                divP.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName} - פשט</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)})</span>`;
-                                colPeshatBody.appendChild(divP);
-                            }
-                        }
-
-                        const text = PvState.withNikud ? v.originalText : v.cleanText;
-                        const vNumHtml = PvState.showVerseNumbers 
-                            ? `<span class="pv-verse-num">(${numberToHebrew(v.verse)})</span>` 
-                            : '';
-
-                        // Mikra element
-                        const spanM = document.createElement('span');
-                        spanM.className = 'pv-verse-span';
-                        spanM.setAttribute('data-vkey', vKey);
-                        spanM.title = `${v.bookHeb} פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)} (פרשת ${v.parasha} • לחץ לפירוט)`;
-                        spanM.innerHTML = `${vNumHtml}<span class="pv-verse-text">${text}</span> `;
-
-                        // Peshat element
-                        if (hasPeshat) {
-                            const spanP = document.createElement('span');
-                            spanP.className = 'pv-peshat-span';
-                            spanP.setAttribute('data-vkey', vKey);
-                            spanP.title = `פשט ${v.bookHeb} פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)}`;
-                            spanP.innerHTML = `${vNumHtml}<span class="pv-peshat-text">${pText}</span> `;
-
-                            // Synchronized Hover
-                            spanM.addEventListener('mouseenter', () => {
-                                spanM.classList.add('pv-hover-sync');
-                                spanP.classList.add('pv-hover-sync');
-                            });
-                            spanM.addEventListener('mouseleave', () => {
-                                spanM.classList.remove('pv-hover-sync');
-                                spanP.classList.remove('pv-hover-sync');
-                            });
-                            spanP.addEventListener('mouseenter', () => {
-                                spanM.classList.add('pv-hover-sync');
-                                spanP.classList.add('pv-hover-sync');
-                            });
-                            spanP.addEventListener('mouseleave', () => {
-                                spanM.classList.remove('pv-hover-sync');
-                                spanP.classList.remove('pv-hover-sync');
-                            });
-
-                            // Synchronized Click
-                            const handleSplitClick = (e) => {
-                                e.stopPropagation();
-                                textContent.querySelectorAll('.pv-selected, .pv-selected-sync').forEach(x => {
-                                    x.classList.remove('pv-selected');
-                                    x.classList.remove('pv-selected-sync');
-                                });
-                                spanM.classList.add('pv-selected-sync');
-                                spanP.classList.add('pv-selected-sync');
-                                showVerseDetail(v, spanM);
-                            };
-                            spanM.addEventListener('click', handleSplitClick);
-                            spanP.addEventListener('click', handleSplitClick);
-                            colPeshatBody.appendChild(spanP);
-                        } else {
-                            spanM.addEventListener('click', (e) => {
-                                e.stopPropagation();
-                                showVerseDetail(v, spanM);
-                            });
-                        }
-
-                        colMikraBody.appendChild(spanM);
-                    });
-                } else {
-                    // Verse-by-verse layout
-                    g.verses.forEach((v, idx) => {
-                        const vKey = `${v.chapter}_${v.verse}`;
-                        const pText = getVersePeshat(v);
-
-                        if (PvState.scope === 'single' && PvState.currentAliyah === 'all' && (idx === 0 || v.aliyah !== g.verses[idx - 1].aliyah)) {
-                            const aName = AliyahHebrewNames[v.aliyah] || `עלייה ${v.aliyah}`;
-                            const divM = document.createElement('div');
-                            divM.className = 'pv-aliyah-divider';
-                            divM.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName}</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)})</span>`;
-                            colMikraBody.appendChild(divM);
-
-                            if (hasPeshat) {
-                                const divP = document.createElement('div');
-                                divP.className = 'pv-aliyah-divider';
-                                divP.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName} - פשט</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)})</span>`;
-                                colPeshatBody.appendChild(divP);
-                            }
-                        }
-
-                        const text = PvState.withNikud ? v.originalText : v.cleanText;
-                        const vNum = numberToHebrew(v.verse);
-
-                        const rowM = document.createElement('div');
-                        rowM.className = 'pv-verse-row';
-                        rowM.setAttribute('data-vkey', vKey);
-                        rowM.innerHTML = `
-                            <span class="pv-verse-num" style="min-width: 45px; text-align: left;">(${vNum})</span>
-                            <div class="pv-verse-text" style="flex: 1;">${text}</div>
-                        `;
-
-                        if (hasPeshat) {
-                            const rowP = document.createElement('div');
-                            rowP.className = 'pv-peshat-row';
-                            rowP.setAttribute('data-vkey', vKey);
-                            rowP.innerHTML = `
-                                <span class="pv-verse-num" style="min-width: 45px; text-align: left;">(${vNum})</span>
-                                <div class="pv-peshat-text" style="flex: 1;">${pText}</div>
-                            `;
-
-                            // Synchronized Hover
-                            rowM.addEventListener('mouseenter', () => {
-                                rowM.classList.add('pv-hover-sync');
-                                rowP.classList.add('pv-hover-sync');
-                            });
-                            rowM.addEventListener('mouseleave', () => {
-                                rowM.classList.remove('pv-hover-sync');
-                                rowP.classList.remove('pv-hover-sync');
-                            });
-                            rowP.addEventListener('mouseenter', () => {
-                                rowM.classList.add('pv-hover-sync');
-                                rowP.classList.add('pv-hover-sync');
-                            });
-                            rowP.addEventListener('mouseleave', () => {
-                                rowM.classList.remove('pv-hover-sync');
-                                rowP.classList.remove('pv-hover-sync');
-                            });
-
-                            // Synchronized Click
-                            const handleSplitClick = (e) => {
-                                e.stopPropagation();
-                                textContent.querySelectorAll('.pv-selected, .pv-selected-sync').forEach(x => {
-                                    x.classList.remove('pv-selected');
-                                    x.classList.remove('pv-selected-sync');
-                                });
-                                rowM.classList.add('pv-selected-sync');
-                                rowP.classList.add('pv-selected-sync');
-                                showVerseDetail(v, rowM);
-                            };
-                            rowM.addEventListener('click', handleSplitClick);
-                            rowP.addEventListener('click', handleSplitClick);
-                            colPeshatBody.appendChild(rowP);
-                        } else {
-                            rowM.addEventListener('click', (e) => {
-                                e.stopPropagation();
-                                showVerseDetail(v, rowM);
-                            });
-                        }
-
-                        colMikraBody.appendChild(rowM);
-                    });
+                let colSimple = null;
+                let colSimpleBody = null;
+                if (showS) {
+                    colSimple = document.createElement('div');
+                    colSimple.className = 'tp-split-column tp-split-column-simple';
+                    colSimple.innerHTML = `
+                        <div class="tp-split-col-header tp-col-simple-header">
+                            <span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span>
+                            <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">(הסבר פשוט)</span>
+                        </div>
+                    `;
+                    colSimpleBody = document.createElement('div');
+                    colSimpleBody.className = 'tp-split-col-body';
+                    colSimple.appendChild(colSimpleBody);
                 }
-            } else if (PvState.layout === 'continuous') {
+
                 let currentAliyahGroup = null;
+                g.verses.forEach(v => {
+                    const { vKey, mikraText, vNum, cNum, peshatText, simpleText } = prepareVerse(v, hasPeshat, showP, showS);
+                    const vNumPrefix = PvState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span>` : '';
 
-                g.verses.forEach((v, idx) => {
-                    // Divider if single parasha scope and viewing all aliyot
-                    if (PvState.scope === 'single' && PvState.currentAliyah === 'all' && v.aliyah && v.aliyah !== currentAliyahGroup) {
+                    if (showAliyahHeaders && v.aliyah && v.aliyah !== currentAliyahGroup) {
+                        currentAliyahGroup = v.aliyah;
+                        const aName = AliyahHebrewNames[currentAliyahGroup] || `עלייה ${currentAliyahGroup}`;
+                        const addDiv = (body, suffix = '') => {
+                            const d = document.createElement('div');
+                            d.className = 'pv-aliyah-divider';
+                            d.style.margin = '0.8rem 0 0.35rem 0';
+                            d.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName}${suffix}</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${cNum} פסוק ${vNum})</span>`;
+                            body.appendChild(d);
+                        };
+                        addDiv(colMikraBody);
+                        if (colPeshatBody) addDiv(colPeshatBody, ' - פשט');
+                        if (colSimpleBody) addDiv(colSimpleBody, ' - הסבר פשוט');
+                    }
+
+                    const divM = document.createElement('div');
+                    divM.className = 'tp-split-verse-item';
+                    divM.setAttribute('data-vkey', vKey);
+                    divM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
+                    divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
+                    colMikraBody.appendChild(divM);
+
+                    let divP = null;
+                    if (colPeshatBody) {
+                        divP = document.createElement('div');
+                        divP.className = 'tp-split-peshat-item';
+                        divP.setAttribute('data-vkey', vKey);
+                        divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div>`;
+                        colPeshatBody.appendChild(divP);
+                    }
+
+                    let divS = null;
+                    if (colSimpleBody) {
+                        divS = document.createElement('div');
+                        divS.className = 'tp-split-simple-item';
+                        divS.setAttribute('data-vkey', vKey);
+                        divS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                        divS.innerHTML = `${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic; font-size: 0.88em;">—</span>'}</div>`;
+                        colSimpleBody.appendChild(divS);
+                    }
+
+                    bindSyncedVerseGroup([divM, divP, divS], v, divM);
+                });
+
+                splitContainer.appendChild(colMikra);
+                if (colPeshat) splitContainer.appendChild(colPeshat);
+                if (colSimple) splitContainer.appendChild(colSimple);
+                textContent.appendChild(splitContainer);
+            } else {
+                // Cards / Rows layout
+                const rowsContainer = document.createElement('div');
+                rowsContainer.className = 'tp-rows-container';
+
+                let currentAliyahGroup = null;
+                g.verses.forEach(v => {
+                    const { vKey, mikraText, vNum, cNum, rawPeshat, peshatText, simpleText } = prepareVerse(v, hasPeshat, showP, showS);
+                    if (showAliyahHeaders && v.aliyah && v.aliyah !== currentAliyahGroup) {
                         currentAliyahGroup = v.aliyah;
                         const aName = AliyahHebrewNames[currentAliyahGroup] || `עלייה ${currentAliyahGroup}`;
                         const div = document.createElement('div');
                         div.className = 'pv-aliyah-divider';
                         div.innerHTML = `
                             <span><i class="fa-solid fa-layer-group"></i> עליית ${aName}</span>
-                            <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)})</span>
+                            <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${cNum} פסוק ${vNum})</span>
                         `;
-                        textContent.appendChild(div);
+                        rowsContainer.appendChild(div);
                     }
 
-                    const span = document.createElement('span');
-                    span.className = 'pv-verse-span';
-                    span.title = `${v.bookHeb} פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)} (פרשת ${v.parasha} • לחץ לפירוט)`;
+                    const card = document.createElement('div');
+                    card.className = 'tp-row-card';
+                    card.setAttribute('data-vkey', vKey);
 
-                    const text = PvState.withNikud ? v.originalText : v.cleanText;
-                    const vNumHtml = PvState.showVerseNumbers 
-                        ? `<span class="pv-verse-num">(${numberToHebrew(v.verse)})</span>` 
-                        : '';
+                    let parashaInfo = v.parasha ? ` • פרשת ${v.parasha}` : '';
+                    if (v.aliyahName) parashaInfo += `, ${v.aliyahName}`;
 
-                    span.innerHTML = `${vNumHtml}<span class="pv-verse-text">${text}</span> `;
-                    span.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        showVerseDetail(v, span);
-                    });
-                    textContent.appendChild(span);
-                });
-            } else {
-                // Verse-by-verse layout
-                g.verses.forEach((v, idx) => {
-                    // Divider if single parasha scope and viewing all aliyot
-                    if (PvState.scope === 'single' && PvState.currentAliyah === 'all' && (idx === 0 || v.aliyah !== g.verses[idx - 1].aliyah)) {
-                        const aName = AliyahHebrewNames[v.aliyah] || `עלייה ${v.aliyah}`;
-                        const div = document.createElement('div');
-                        div.className = 'pv-aliyah-divider';
-                        div.innerHTML = `
-                            <span><i class="fa-solid fa-layer-group"></i> עליית ${aName}</span>
-                            <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${numberToHebrew(v.chapter)} פסוק ${numberToHebrew(v.verse)})</span>
-                        `;
-                        textContent.appendChild(div);
-                    }
+                    const peshatBlock = showP ? `
+                        <div class="tp-row-peshat">
+                            <span class="tp-row-peshat-badge"><i class="fa-solid fa-feather-pointed"></i> פשט</span>
+                            <div style="flex: 1;">${peshatText || '—'}</div>
+                        </div>
+                    ` : '';
 
-                    const row = document.createElement('div');
-                    row.className = 'pv-verse-row';
-                    const text = PvState.withNikud ? v.originalText : v.cleanText;
-                    const vNum = numberToHebrew(v.verse);
+                    const simpleBlock = showS ? `
+                        <div class="tp-row-simple">
+                            <span class="tp-row-simple-badge"><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span>
+                            <div style="flex: 1;">${simpleText || '—'}</div>
+                        </div>
+                    ` : '';
 
-                    row.innerHTML = `
-                        <span class="pv-verse-num" style="min-width: 45px; text-align: left;">(${vNum})</span>
-                        <div class="pv-verse-text" style="flex: 1;">${text}</div>
+                    card.innerHTML = `
+                        <div class="tp-row-header">
+                            <div class="tp-row-meta">
+                                <i class="fa-solid fa-scroll"></i> ${v.bookHeb} פרק ${cNum} פסוק ${vNum}${parashaInfo}
+                            </div>
+                            <div class="tp-row-actions">
+                                <button type="button" class="tp-chip-btn tp-card-copy-btn" title="העתק פסוק" style="padding: 0.15rem 0.5rem; font-size: 0.78rem; color: var(--accent-gold); border-color: var(--border-gold);">
+                                    <i class="fa-solid fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="tp-row-mikra">
+                            ${PvState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span> ` : ''}${mikraText}
+                        </div>
+                        ${peshatBlock}
+                        ${simpleBlock}
                     `;
-                    row.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        showVerseDetail(v, row);
+
+                    const copyBtnCard = card.querySelector('.tp-card-copy-btn');
+                    if (copyBtnCard) {
+                        copyBtnCard.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            const src = formatVerseSource(v);
+                            const layersStr = formatPvLayerCopyText(rawPeshat, false);
+                            window.copyPlainText(`${v.originalText} ${src}${layersStr}`, copyBtnCard);
+                        });
+                    }
+
+                    card.addEventListener('click', () => {
+                        showVerseDetail(v, card);
                     });
-                    textContent.appendChild(row);
+
+                    rowsContainer.appendChild(card);
                 });
+
+                textContent.appendChild(rowsContainer);
             }
         });
     }
@@ -7319,11 +8201,13 @@ function initParashotView() {
     window.renderParashotView = renderText;
 
     // Initial render
+    syncPvControlsUI();
     renderText();
 }
 
 // --- VIEW: TANAKH PESHAT (פשט תנ"ך) ---
 function initTanakhPeshatView() {
+    const viewSection = document.getElementById('tanakh-peshat-view');
     const bookSelect = document.getElementById('tp-book-select');
     const chapterSelect = document.getElementById('tp-chapter-select');
     const prevChapterBtn = document.getElementById('tp-prev-chapter-btn');
@@ -7332,11 +8216,23 @@ function initTanakhPeshatView() {
     const chapterPillsBox = document.getElementById('tp-chapter-pills-box');
     const searchInput = document.getElementById('tp-search-input');
     const searchClearBtn = document.getElementById('tp-search-clear-btn');
-    const layoutSplit3Btn = document.getElementById('tp-layout-split3');
+    const layoutAlignedBtn = document.getElementById('tp-layout-aligned');
+    const layoutContinuousBtn = document.getElementById('tp-layout-continuous');
     const layoutSplitBtn = document.getElementById('tp-layout-split');
     const layoutRowsBtn = document.getElementById('tp-layout-rows');
+    const togglePeshatBtn = document.getElementById('tp-toggle-peshat');
+    const toggleSimpleBtn = document.getElementById('tp-toggle-simple');
     const nikudWithBtn = document.getElementById('tp-nikud-with');
     const nikudWithoutBtn = document.getElementById('tp-nikud-without');
+    const boldBtn = document.getElementById('tp-bold-btn');
+    const fontStyleBtn = document.getElementById('tp-font-style-btn');
+    const fontStyleText = document.getElementById('tp-font-style-text');
+    const justifyBtn = document.getElementById('tp-justify-btn');
+    const densityCompactBtn = document.getElementById('tp-density-compact');
+    const densityNormalBtn = document.getElementById('tp-density-normal');
+    const densityRelaxedBtn = document.getElementById('tp-density-relaxed');
+    const focusBtn = document.getElementById('tp-focus-btn');
+    const focusText = document.getElementById('tp-focus-text');
     const showVerseNumbersCheck = document.getElementById('tp-show-verse-numbers');
     const fontIncBtn = document.getElementById('tp-font-inc');
     const fontDecBtn = document.getElementById('tp-font-dec');
@@ -7356,16 +8252,64 @@ function initTanakhPeshatView() {
 
     if (!bookSelect || !chapterSelect || !textContent) return;
 
+    const DISPLAY_PREFS_KEY = 'tanakh_peshat_display_prefs';
     const TpState = {
         book: 'בראשית',
         chapter: 1, // number (1, 2, ...) or 'all'
-        layout: 'split3', // 'split3' (3 columns), 'split' (2 columns), or 'rows'
+        layout: 'aligned', // 'aligned' | 'continuous' | 'split' | 'rows'
+        showPeshat: true,
+        showSimple: true,
         withNikud: true,
         showVerseNumbers: true,
         fontSize: 22,
+        isBold: false,
+        fontStyle: 'serif', // 'serif' | 'clean'
+        justified: false,
+        density: 'normal', // 'compact' | 'normal' | 'relaxed'
+        focusMode: false,
         searchQuery: '',
         selectedVerse: null
     };
+
+    function loadDisplayPrefs() {
+        try {
+            const raw = localStorage.getItem(DISPLAY_PREFS_KEY);
+            if (!raw) return;
+            const saved = JSON.parse(raw);
+            if (saved && typeof saved === 'object') {
+                if (saved.layout === 'split3') saved.layout = 'aligned';
+                if (['aligned', 'continuous', 'split', 'rows'].includes(saved.layout)) TpState.layout = saved.layout;
+                if (typeof saved.showPeshat === 'boolean') TpState.showPeshat = saved.showPeshat;
+                if (typeof saved.showSimple === 'boolean') TpState.showSimple = saved.showSimple;
+                if (typeof saved.withNikud === 'boolean') TpState.withNikud = saved.withNikud;
+                if (typeof saved.showVerseNumbers === 'boolean') TpState.showVerseNumbers = saved.showVerseNumbers;
+                if (typeof saved.fontSize === 'number' && saved.fontSize >= 14 && saved.fontSize <= 38) TpState.fontSize = saved.fontSize;
+                if (typeof saved.isBold === 'boolean') TpState.isBold = saved.isBold;
+                if (['serif', 'clean'].includes(saved.fontStyle)) TpState.fontStyle = saved.fontStyle;
+                if (typeof saved.justified === 'boolean') TpState.justified = saved.justified;
+                if (['compact', 'normal', 'relaxed'].includes(saved.density)) TpState.density = saved.density;
+            }
+        } catch (e) {}
+    }
+
+    function saveDisplayPrefs() {
+        try {
+            localStorage.setItem(DISPLAY_PREFS_KEY, JSON.stringify({
+                layout: TpState.layout,
+                showPeshat: TpState.showPeshat,
+                showSimple: TpState.showSimple,
+                withNikud: TpState.withNikud,
+                showVerseNumbers: TpState.showVerseNumbers,
+                fontSize: TpState.fontSize,
+                isBold: TpState.isBold,
+                fontStyle: TpState.fontStyle,
+                justified: TpState.justified,
+                density: TpState.density
+            }));
+        } catch (e) {}
+    }
+
+    loadDisplayPrefs();
 
     // --- Chapter Read Tracking (localStorage) ---
     const STORAGE_KEY = 'tanakh_peshat_read_chapters';
@@ -7588,6 +8532,15 @@ function initTanakhPeshatView() {
         if (v.bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') {
             return window.Peshat2Kings[pKey] || '';
         }
+        if (v.bookHeb === 'ישעיהו' && typeof window.PeshatIsaiah !== 'undefined') {
+            return window.PeshatIsaiah[pKey] || '';
+        }
+        if (v.bookHeb === 'ירמיהו' && typeof window.PeshatJeremiah !== 'undefined') {
+            return window.PeshatJeremiah[pKey] || '';
+        }
+        if (v.bookHeb === 'יחזקאל' && typeof window.PeshatEzekiel !== 'undefined') {
+            return window.PeshatEzekiel[pKey] || '';
+        }
         if (typeof window.PeshatTreiAsar !== 'undefined' && window.PeshatTreiAsar[v.bookHeb]) {
             return window.PeshatTreiAsar[v.bookHeb][pKey] || '';
         }
@@ -7619,6 +8572,9 @@ function initTanakhPeshatView() {
                (bookHeb === 'שמואל ב' && typeof window.Peshat2Samuel !== 'undefined') ||
                (bookHeb === 'מלכים א' && typeof window.Peshat1Kings !== 'undefined') ||
                (bookHeb === 'מלכים ב' && typeof window.Peshat2Kings !== 'undefined') ||
+               (bookHeb === 'ישעיהו' && typeof window.PeshatIsaiah !== 'undefined') ||
+               (bookHeb === 'ירמיהו' && typeof window.PeshatJeremiah !== 'undefined') ||
+               (bookHeb === 'יחזקאל' && typeof window.PeshatEzekiel !== 'undefined') ||
                (typeof window.PeshatTreiAsar !== 'undefined' && Boolean(window.PeshatTreiAsar[bookHeb]));
     }
 
@@ -7627,11 +8583,11 @@ function initTanakhPeshatView() {
         {
             label: "חומשי תורה עם ביאור פשט מלא",
             books: [
-                { heb: "בראשית", subtitle: "ביאור מלא - 1,533 פסוקים" },
-                { heb: "שמות", subtitle: "ביאור מלא - 1,209 פסוקים" },
-                { heb: "ויקרא", subtitle: "ביאור מלא - 859 פסוקים" },
-                { heb: "במדבר", subtitle: "ביאור מלא - 1,289 פסוקים" },
-                { heb: "דברים", subtitle: "ביאור מלא - 955 פסוקים" }
+                { heb: "בראשית", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,533 פסוקים" },
+                { heb: "שמות", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,209 פסוקים" },
+                { heb: "ויקרא", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 859 פסוקים" },
+                { heb: "במדבר", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,289 פסוקים" },
+                { heb: "דברים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 955 פסוקים" }
             ]
         },
         {
@@ -7643,6 +8599,9 @@ function initTanakhPeshatView() {
                 { heb: "שמואל ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 695 פסוקים" },
                 { heb: "מלכים א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 817 פסוקים" },
                 { heb: "מלכים ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 719 פסוקים" },
+                { heb: "ישעיהו", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,291 פסוקים" },
+                { heb: "ירמיהו", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,364 פסוקים" },
+                { heb: "יחזקאל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,273 פסוקים" },
                 { heb: "הושע", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 197 פסוקים" },
                 { heb: "יואל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 73 פסוקים" },
                 { heb: "עמוס", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 146 פסוקים" },
@@ -7660,26 +8619,19 @@ function initTanakhPeshatView() {
         {
             label: "כתובים עם ביאור פשט מלא",
             books: [
-                { heb: "תהילים", subtitle: "ביאור מלא - 2,527 פסוקים" },
-                { heb: "משלי", subtitle: "ביאור מלא - 915 פסוקים" },
-                { heb: "איוב", subtitle: "ביאור מלא - 1,070 פסוקים" },
-                { heb: "שיר השירים", subtitle: "ביאור מלא - 117 פסוקים" },
-                { heb: "רות", subtitle: "ביאור מלא - 85 פסוקים" },
-                { heb: "איכה", subtitle: "ביאור מלא - 154 פסוקים" },
-                { heb: "קהלת", subtitle: "ביאור מלא - 222 פסוקים" },
-                { heb: "אסתר", subtitle: "ביאור מלא - 167 פסוקים" },
-                { heb: "דניאל", subtitle: "ביאור מלא - 357 פסוקים" },
-                { heb: "עזרא", subtitle: "ביאור מלא - 280 פסוקים" },
-                { heb: "נחמיה", subtitle: "ביאור מלא - 405 פסוקים" },
-                { heb: "דברי הימים א", subtitle: "ביאור מלא - 943 פסוקים" },
-                { heb: "דברי הימים ב", subtitle: "ביאור מלא - 822 פסוקים" }
-            ]
-        },
-        {
-            label: "נביאים (ביאור בפיתוח)",
-            books: [
-                { heb: "ישעיהו" }, { heb: "ירמיהו" },
-                { heb: "יחזקאל" }
+                { heb: "תהילים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 2,527 פסוקים" },
+                { heb: "משלי", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 915 פסוקים" },
+                { heb: "איוב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,070 פסוקים" },
+                { heb: "שיר השירים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 117 פסוקים" },
+                { heb: "רות", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 85 פסוקים" },
+                { heb: "איכה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 154 פסוקים" },
+                { heb: "קהלת", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 222 פסוקים" },
+                { heb: "אסתר", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 167 פסוקים" },
+                { heb: "דניאל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 357 פסוקים" },
+                { heb: "עזרא", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 280 פסוקים" },
+                { heb: "נחמיה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 405 פסוקים" },
+                { heb: "דברי הימים א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 943 פסוקים" },
+                { heb: "דברי הימים ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 822 פסוקים" }
             ]
         }
     ];
@@ -7820,52 +8772,120 @@ function initTanakhPeshatView() {
         });
     }
 
-    // Helper: update layout buttons styles
-    function updateLayoutButtonsUI() {
-        if (layoutSplit3Btn) {
-            const isSplit3 = TpState.layout === 'split3';
-            layoutSplit3Btn.classList.toggle('active', isSplit3);
-            layoutSplit3Btn.style.background = isSplit3 ? 'var(--accent-gold)' : 'transparent';
-            layoutSplit3Btn.style.color = isSplit3 ? '#1a1a2e' : 'var(--text-muted)';
-            layoutSplit3Btn.style.fontWeight = isSplit3 ? 'bold' : 'normal';
+    // Helper: sync all toolbar controls UI & typography classes
+    function applyTypographyClasses() {
+        textContent.classList.toggle('tp-bold-mode', TpState.isBold);
+        textContent.classList.toggle('tp-font-clean', TpState.fontStyle === 'clean');
+        textContent.classList.toggle('tp-justified', TpState.justified);
+        textContent.classList.remove('tp-density-compact', 'tp-density-normal', 'tp-density-relaxed');
+        textContent.classList.add(`tp-density-${TpState.density}`);
+        textContent.style.fontSize = `${TpState.fontSize}px`;
+        if (viewSection) {
+            viewSection.classList.toggle('tp-focus-mode', TpState.focusMode);
         }
-        if (layoutSplitBtn) {
-            const isSplit2 = TpState.layout === 'split';
-            layoutSplitBtn.classList.toggle('active', isSplit2);
-            layoutSplitBtn.style.background = isSplit2 ? 'var(--accent-gold)' : 'transparent';
-            layoutSplitBtn.style.color = isSplit2 ? '#1a1a2e' : 'var(--text-muted)';
-            layoutSplitBtn.style.fontWeight = isSplit2 ? 'bold' : 'normal';
+    }
+
+    function syncControlsUI() {
+        const layoutMap = [
+            [layoutAlignedBtn, 'aligned'],
+            [layoutContinuousBtn, 'continuous'],
+            [layoutSplitBtn, 'split'],
+            [layoutRowsBtn, 'rows']
+        ];
+        layoutMap.forEach(([btn, mode]) => {
+            if (!btn) return;
+            const isAct = TpState.layout === mode;
+            btn.classList.toggle('active', isAct);
+            btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        });
+
+        if (togglePeshatBtn) {
+            togglePeshatBtn.classList.toggle('active', TpState.showPeshat);
+            togglePeshatBtn.setAttribute('aria-pressed', TpState.showPeshat ? 'true' : 'false');
+            const st = togglePeshatBtn.querySelector('.tp-layer-state');
+            if (st) st.textContent = TpState.showPeshat ? 'מוצג' : 'מוסתר';
         }
-        if (layoutRowsBtn) {
-            const isRows = TpState.layout === 'rows';
-            layoutRowsBtn.classList.toggle('active', isRows);
-            layoutRowsBtn.style.background = isRows ? 'var(--accent-gold)' : 'transparent';
-            layoutRowsBtn.style.color = isRows ? '#1a1a2e' : 'var(--text-muted)';
-            layoutRowsBtn.style.fontWeight = isRows ? 'bold' : 'normal';
+        if (toggleSimpleBtn) {
+            toggleSimpleBtn.classList.toggle('active', TpState.showSimple);
+            toggleSimpleBtn.setAttribute('aria-pressed', TpState.showSimple ? 'true' : 'false');
+            const st = toggleSimpleBtn.querySelector('.tp-layer-state');
+            if (st) st.textContent = TpState.showSimple ? 'מוצג' : 'מוסתר';
         }
+
+        if (nikudWithBtn && nikudWithoutBtn) {
+            nikudWithBtn.classList.toggle('active', TpState.withNikud);
+            nikudWithoutBtn.classList.toggle('active', !TpState.withNikud);
+        }
+
+        if (boldBtn) {
+            boldBtn.classList.toggle('active', TpState.isBold);
+            boldBtn.setAttribute('aria-pressed', TpState.isBold ? 'true' : 'false');
+        }
+
+        if (fontStyleBtn) {
+            const isClean = TpState.fontStyle === 'clean';
+            fontStyleBtn.classList.toggle('active', isClean);
+            fontStyleBtn.setAttribute('aria-pressed', isClean ? 'true' : 'false');
+            if (fontStyleText) fontStyleText.textContent = isClean ? 'גופן נקי' : 'גופן ספר';
+        }
+
+        if (justifyBtn) {
+            justifyBtn.classList.toggle('active', TpState.justified);
+            justifyBtn.setAttribute('aria-pressed', TpState.justified ? 'true' : 'false');
+        }
+
+        const densityMap = [
+            [densityCompactBtn, 'compact'],
+            [densityNormalBtn, 'normal'],
+            [densityRelaxedBtn, 'relaxed']
+        ];
+        densityMap.forEach(([btn, d]) => {
+            if (!btn) return;
+            btn.classList.toggle('active', TpState.density === d);
+        });
+
+        if (focusBtn) {
+            focusBtn.classList.toggle('active', TpState.focusMode);
+            focusBtn.setAttribute('aria-pressed', TpState.focusMode ? 'true' : 'false');
+            if (focusText) focusText.textContent = TpState.focusMode ? 'יציאה מקריאה נקייה' : 'קריאה נקייה';
+        }
+
+        if (showVerseNumbersCheck) showVerseNumbersCheck.checked = TpState.showVerseNumbers;
+        if (fontSizeVal) fontSizeVal.textContent = TpState.fontSize;
+        applyTypographyClasses();
     }
 
     // Event: Layout Toggle
-    if (layoutSplit3Btn) {
-        layoutSplit3Btn.addEventListener('click', () => {
-            TpState.layout = 'split3';
-            updateLayoutButtonsUI();
+    [
+        [layoutAlignedBtn, 'aligned'],
+        [layoutContinuousBtn, 'continuous'],
+        [layoutSplitBtn, 'split'],
+        [layoutRowsBtn, 'rows']
+    ].forEach(([btn, mode]) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+            TpState.layout = mode;
+            saveDisplayPrefs();
+            syncControlsUI();
+            renderView();
+        });
+    });
+
+    // Event: Independent Layer ON/OFF Toggles
+    if (togglePeshatBtn) {
+        togglePeshatBtn.addEventListener('click', () => {
+            TpState.showPeshat = !TpState.showPeshat;
+            saveDisplayPrefs();
+            syncControlsUI();
             renderView();
         });
     }
 
-    if (layoutSplitBtn) {
-        layoutSplitBtn.addEventListener('click', () => {
-            TpState.layout = 'split';
-            updateLayoutButtonsUI();
-            renderView();
-        });
-    }
-
-    if (layoutRowsBtn) {
-        layoutRowsBtn.addEventListener('click', () => {
-            TpState.layout = 'rows';
-            updateLayoutButtonsUI();
+    if (toggleSimpleBtn) {
+        toggleSimpleBtn.addEventListener('click', () => {
+            TpState.showSimple = !TpState.showSimple;
+            saveDisplayPrefs();
+            syncControlsUI();
             renderView();
         });
     }
@@ -7874,24 +8894,61 @@ function initTanakhPeshatView() {
     if (nikudWithBtn && nikudWithoutBtn) {
         nikudWithBtn.addEventListener('click', () => {
             TpState.withNikud = true;
-            nikudWithBtn.classList.add('active');
-            nikudWithBtn.style.background = 'var(--accent-gold)';
-            nikudWithBtn.style.color = '#1a1a2e';
-            nikudWithoutBtn.classList.remove('active');
-            nikudWithoutBtn.style.background = 'transparent';
-            nikudWithoutBtn.style.color = 'var(--text-muted)';
+            saveDisplayPrefs();
+            syncControlsUI();
             renderView();
         });
 
         nikudWithoutBtn.addEventListener('click', () => {
             TpState.withNikud = false;
-            nikudWithoutBtn.classList.add('active');
-            nikudWithoutBtn.style.background = 'var(--accent-gold)';
-            nikudWithoutBtn.style.color = '#1a1a2e';
-            nikudWithBtn.classList.remove('active');
-            nikudWithBtn.style.background = 'transparent';
-            nikudWithBtn.style.color = 'var(--text-muted)';
+            saveDisplayPrefs();
+            syncControlsUI();
             renderView();
+        });
+    }
+
+    // Event: Bold, Font Style, Justify, Density, Focus Toggles
+    if (boldBtn) {
+        boldBtn.addEventListener('click', () => {
+            TpState.isBold = !TpState.isBold;
+            saveDisplayPrefs();
+            syncControlsUI();
+        });
+    }
+
+    if (fontStyleBtn) {
+        fontStyleBtn.addEventListener('click', () => {
+            TpState.fontStyle = TpState.fontStyle === 'serif' ? 'clean' : 'serif';
+            saveDisplayPrefs();
+            syncControlsUI();
+        });
+    }
+
+    if (justifyBtn) {
+        justifyBtn.addEventListener('click', () => {
+            TpState.justified = !TpState.justified;
+            saveDisplayPrefs();
+            syncControlsUI();
+        });
+    }
+
+    [
+        [densityCompactBtn, 'compact'],
+        [densityNormalBtn, 'normal'],
+        [densityRelaxedBtn, 'relaxed']
+    ].forEach(([btn, d]) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+            TpState.density = d;
+            saveDisplayPrefs();
+            syncControlsUI();
+        });
+    });
+
+    if (focusBtn) {
+        focusBtn.addEventListener('click', () => {
+            TpState.focusMode = !TpState.focusMode;
+            syncControlsUI();
         });
     }
 
@@ -7899,6 +8956,7 @@ function initTanakhPeshatView() {
     if (showVerseNumbersCheck) {
         showVerseNumbersCheck.addEventListener('change', (e) => {
             TpState.showVerseNumbers = e.target.checked;
+            saveDisplayPrefs();
             renderView();
         });
     }
@@ -7908,15 +8966,15 @@ function initTanakhPeshatView() {
         fontIncBtn.addEventListener('click', () => {
             if (TpState.fontSize < 38) {
                 TpState.fontSize += 2;
-                fontSizeVal.textContent = TpState.fontSize;
-                textContent.style.fontSize = `${TpState.fontSize}px`;
+                saveDisplayPrefs();
+                syncControlsUI();
             }
         });
         fontDecBtn.addEventListener('click', () => {
             if (TpState.fontSize > 14) {
                 TpState.fontSize -= 2;
-                fontSizeVal.textContent = TpState.fontSize;
-                textContent.style.fontSize = `${TpState.fontSize}px`;
+                saveDisplayPrefs();
+                syncControlsUI();
             }
         });
     }
@@ -7955,20 +9013,26 @@ function initTanakhPeshatView() {
         detailMikra.textContent = v.originalText;
 
         const peshat = getVersePeshat(v);
-        if (peshat) {
+        if (peshat && (TpState.showPeshat || TpState.showSimple)) {
             const layers = parsePeshatLayers(peshat);
-            if (layers.hasSimple) {
-                detailPeshat.innerHTML = `
-                    <div style="margin-bottom: 0.6rem;"><strong>ביאור הפשט:</strong> ${layers.literal}</div>
+            let html = '';
+            if (TpState.showPeshat && layers.literal) {
+                html += `<div style="${TpState.showSimple && layers.hasSimple ? 'margin-bottom: 0.6rem;' : ''}"><strong>ביאור הפשט:</strong> ${layers.literal}</div>`;
+            }
+            if (TpState.showSimple && layers.hasSimple) {
+                html += `
                     <div class="tp-simple-expl" style="margin-top: 0.5rem; padding: 0.65rem 0.95rem; background: rgba(39, 174, 96, 0.08); border-right: 3.5px solid #27ae60; border-radius: 6px; line-height: 1.65;">
                         <span class="tp-simple-tag" style="font-weight: 700; color: #27ae60; margin-left: 0.4rem;">💡 במילים פשוטות:</span>
                         ${layers.simple}
                     </div>
                 `;
-            } else {
-                detailPeshat.innerHTML = `<strong>ביאור הפשט:</strong> ${peshat}`;
             }
-            detailPeshat.style.display = 'block';
+            if (html) {
+                detailPeshat.innerHTML = html;
+                detailPeshat.style.display = 'block';
+            } else {
+                detailPeshat.style.display = 'none';
+            }
         } else {
             detailPeshat.style.display = 'none';
         }
@@ -8018,6 +9082,21 @@ function initTanakhPeshatView() {
         return (tmp.innerText || tmp.textContent || '').trim();
     }
 
+    function formatVerseLayerCopyText(v, rawPeshat) {
+        if (!rawPeshat) return '';
+        const layers = parsePeshatLayers(rawPeshat);
+        let out = '';
+        if (TpState.showPeshat && layers.literal) {
+            const plainLit = htmlToPlainText(layers.literal);
+            if (plainLit) out += `\n    [פשט]: ${plainLit}`;
+        }
+        if (TpState.showSimple && layers.simple) {
+            const plainSimp = htmlToPlainText(layers.simple);
+            if (plainSimp) out += `\n    [במילים פשוטות]: ${plainSimp}`;
+        }
+        return out;
+    }
+
     // Detail Panel Actions
     if (detailCopyBtn) {
         detailCopyBtn.addEventListener('click', () => {
@@ -8025,9 +9104,8 @@ function initTanakhPeshatView() {
             const v = TpState.selectedVerse;
             const src = formatVerseSource(v);
             const peshat = getVersePeshat(v);
-            const plainPeshat = peshat ? htmlToPlainText(peshat) : '';
-            const peshatStr = plainPeshat ? `\n[ביאור פשט]: ${plainPeshat}` : '';
-            window.copyPlainText(`${v.originalText} (${src})${peshatStr}`, detailCopyBtn);
+            const layersStr = formatVerseLayerCopyText(v, peshat).replace(/\n    /g, '\n');
+            window.copyPlainText(`${v.originalText} (${src})${layersStr}`, detailCopyBtn);
         });
     }
 
@@ -8085,12 +9163,13 @@ function initTanakhPeshatView() {
                 const text = TpState.withNikud ? v.originalText : v.cleanText;
                 const vNum = numberToHebrew(v.verse);
                 const peshat = getVersePeshat(v);
-                fullText += `(${vNum}) [מקרא]: ${text}\n`;
-                if (peshat) {
-                    const plainPeshat = htmlToPlainText(peshat);
-                    fullText += `    [פשט]: ${plainPeshat}\n`;
+                if (TpState.layout === 'continuous' && !TpState.showPeshat && !TpState.showSimple) {
+                    fullText += `(${vNum}) ${text} `;
+                } else {
+                    fullText += `(${vNum}) [מקרא]: ${text}`;
+                    fullText += formatVerseLayerCopyText(v, peshat);
+                    fullText += `\n\n`;
                 }
-                fullText += `\n`;
             });
 
             window.copyPlainText(fullText.trim(), copyBtn);
@@ -8168,6 +9247,23 @@ function initTanakhPeshatView() {
         `;
     }
 
+    // Helper: bind synchronized hover & click highlighting across verse elements
+    function bindSyncedVerseGroup(elements, v, anchorEl) {
+        const list = elements.filter(Boolean);
+        list.forEach(el => {
+            el.addEventListener('mouseenter', () => {
+                list.forEach(it => it.classList.add('tp-hover-sync'));
+            });
+            el.addEventListener('mouseleave', () => {
+                list.forEach(it => it.classList.remove('tp-hover-sync'));
+            });
+            el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                showDetail(v, anchorEl || list[0]);
+            });
+        });
+    }
+
     // Main Render Function
     function renderView() {
         if (!State.tanakhVerses || State.tanakhVerses.length === 0) {
@@ -8177,8 +9273,8 @@ function initTanakhPeshatView() {
 
         updateMarkReadBtn();
         renderChapterPills();
+        applyTypographyClasses();
 
-        textContent.style.fontSize = `${TpState.fontSize}px`;
         const verses = getVisibleVerses();
         const allBookVerses = State.tanakhVerses.filter(v => v.bookHeb === TpState.book && (TpState.chapter === 'all' || v.chapter === TpState.chapter));
         renderStatsRibbon(verses.length, allBookVerses.length);
@@ -8195,14 +9291,157 @@ function initTanakhPeshatView() {
         }
 
         const hasPeshat = isPeshatAvailable(TpState.book);
+        const showP = TpState.showPeshat && hasPeshat;
+        const showS = TpState.showSimple && hasPeshat;
+        const activeCols = 1 + (showP ? 1 : 0) + (showS ? 1 : 0);
+        const colsClass = `cols-${activeCols}`;
 
-        if (TpState.layout === 'split3' || TpState.layout === 'split') {
-            const is3Col = TpState.layout === 'split3';
-            textContent.innerHTML = '';
+        const prepareVerseData = (v) => {
+            const vKey = `${v.chapter}_${v.verse}`;
+            const rawMikra = TpState.withNikud ? v.originalText : v.cleanText;
+            const mikraText = TpState.searchQuery ? highlightQuery(rawMikra, TpState.searchQuery) : rawMikra;
+            const vNum = numberToHebrew(v.verse);
+            const cNum = numberToHebrew(v.chapter);
+            const rawPeshat = hasPeshat ? getVersePeshat(v) : '';
+            const layers = parsePeshatLayers(rawPeshat);
+            const peshatText = showP ? (TpState.searchQuery ? highlightQuery(layers.literal || '', TpState.searchQuery) : (layers.literal || '')) : '';
+            const simpleText = showS ? (TpState.searchQuery ? highlightQuery(layers.simple || '', TpState.searchQuery) : (layers.simple || '')) : '';
+            return { vKey, mikraText, vNum, cNum, rawPeshat, peshatText, simpleText };
+        };
+
+        textContent.innerHTML = '';
+
+        if (TpState.layout === 'aligned') {
+            const table = document.createElement('div');
+            table.className = `tp-aligned-table is-${colsClass}`;
+
+            const header = document.createElement('div');
+            header.className = `tp-aligned-header ${colsClass}`;
+            header.innerHTML = `
+                <div class="tp-aligned-th">
+                    <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
+                    <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.8;">(לשון המקרא)</span>
+                </div>
+                ${showP ? `
+                <div class="tp-aligned-th">
+                    <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
+                    <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.8;">(עברית בהירה)</span>
+                </div>` : ''}
+                ${showS ? `
+                <div class="tp-aligned-th tp-aligned-th-simple">
+                    <span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span>
+                    <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">(הסבר פשוט)</span>
+                </div>` : ''}
+            `;
+            table.appendChild(header);
+
+            verses.forEach(v => {
+                const { vKey, mikraText, vNum, cNum, peshatText, simpleText } = prepareVerseData(v);
+                if (TpState.chapter === 'all' && v.verse === 1) {
+                    const banner = document.createElement('div');
+                    banner.className = 'tp-aligned-chapter-banner';
+                    banner.textContent = `פרק ${cNum}`;
+                    table.appendChild(banner);
+                }
+
+                const vNumPrefix = TpState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span>` : '';
+                const row = document.createElement('div');
+                row.className = `tp-aligned-row ${colsClass}`;
+                row.setAttribute('data-vkey', vKey);
+                row.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} • לחץ לפרטים`;
+
+                let rowHtml = `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
+                if (showP) {
+                    rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-peshat">${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div></div>`;
+                }
+                if (showS) {
+                    rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-simple">${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div></div>`;
+                }
+                row.innerHTML = rowHtml;
+                row.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    showDetail(v, row);
+                });
+                table.appendChild(row);
+            });
+
+            textContent.appendChild(table);
+        } else if (TpState.layout === 'continuous') {
+            const grid = document.createElement('div');
+            grid.className = `tp-continuous-grid ${colsClass}`;
+
+            const createContCol = (colClass, headerHtml) => {
+                const col = document.createElement('div');
+                col.className = `tp-continuous-col ${colClass}`;
+                col.innerHTML = `<div class="tp-continuous-col-header">${headerHtml}</div>`;
+                const flow = document.createElement('div');
+                flow.className = 'tp-continuous-flow';
+                col.appendChild(flow);
+                return { col, flow };
+            };
+
+            const mikraCol = createContCol('tp-continuous-col-mikra', `<span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">(רציף)</span>`);
+            const peshatCol = showP ? createContCol('tp-continuous-col-peshat', `<span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">(רציף)</span>`) : null;
+            const simpleCol = showS ? createContCol('tp-continuous-col-simple', `<span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">(רציף)</span>`) : null;
+
+            verses.forEach((v, idx) => {
+                const { vKey, mikraText, vNum, cNum, peshatText, simpleText } = prepareVerseData(v);
+
+                if (TpState.chapter === 'all' && v.verse === 1) {
+                    const addChapHead = (flow) => {
+                        const h = document.createElement('span');
+                        h.className = 'tp-cont-chapter-heading';
+                        h.textContent = `פרק ${cNum}`;
+                        flow.appendChild(h);
+                    };
+                    addChapHead(mikraCol.flow);
+                    if (peshatCol) addChapHead(peshatCol.flow);
+                    if (simpleCol) addChapHead(simpleCol.flow);
+                }
+
+                const vNumInline = TpState.showVerseNumbers ? `<span class="tp-verse-num-inline">(${vNum})</span>` : '';
+
+                const spanM = document.createElement('span');
+                spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
+                spanM.setAttribute('data-vkey', vKey);
+                spanM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} • לחץ לפרטים`;
+                spanM.innerHTML = `${vNumInline}${mikraText}`;
+                if (idx > 0) mikraCol.flow.appendChild(document.createTextNode(' '));
+                mikraCol.flow.appendChild(spanM);
+
+                let spanP = null;
+                if (peshatCol) {
+                    spanP = document.createElement('span');
+                    spanP.className = 'tp-cont-verse tp-cont-verse-peshat';
+                    spanP.setAttribute('data-vkey', vKey);
+                    spanP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                    spanP.innerHTML = `${vNumInline}${peshatText || '—'}`;
+                    if (idx > 0) peshatCol.flow.appendChild(document.createTextNode(' '));
+                    peshatCol.flow.appendChild(spanP);
+                }
+
+                let spanS = null;
+                if (simpleCol) {
+                    spanS = document.createElement('span');
+                    spanS.className = 'tp-cont-verse tp-cont-verse-simple';
+                    spanS.setAttribute('data-vkey', vKey);
+                    spanS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                    spanS.innerHTML = `${vNumInline}${simpleText || '—'}`;
+                    if (idx > 0) simpleCol.flow.appendChild(document.createTextNode(' '));
+                    simpleCol.flow.appendChild(spanS);
+                }
+
+                bindSyncedVerseGroup([spanM, spanP, spanS], v, spanM);
+            });
+
+            grid.appendChild(mikraCol.col);
+            if (peshatCol) grid.appendChild(peshatCol.col);
+            if (simpleCol) grid.appendChild(simpleCol.col);
+            textContent.appendChild(grid);
+        } else if (TpState.layout === 'split') {
             const splitContainer = document.createElement('div');
-            splitContainer.className = is3Col ? 'tp-split-container cols-3' : 'tp-split-container';
+            splitContainer.className = `tp-split-container ${colsClass}`;
 
-            // Right column: Mikra
             const colMikra = document.createElement('div');
             colMikra.className = 'tp-split-column';
             colMikra.innerHTML = `
@@ -8215,23 +9454,25 @@ function initTanakhPeshatView() {
             colMikraBody.className = 'tp-split-col-body';
             colMikra.appendChild(colMikraBody);
 
-            // Center / Left column: Peshat
-            const colPeshat = document.createElement('div');
-            colPeshat.className = 'tp-split-column';
-            colPeshat.innerHTML = `
-                <div class="tp-split-col-header">
-                    <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
-                    <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(עברית מודרנית ובהירה)</span>
-                </div>
-            `;
-            const colPeshatBody = document.createElement('div');
-            colPeshatBody.className = 'tp-split-col-body';
-            colPeshat.appendChild(colPeshatBody);
+            let colPeshat = null;
+            let colPeshatBody = null;
+            if (showP) {
+                colPeshat = document.createElement('div');
+                colPeshat.className = 'tp-split-column';
+                colPeshat.innerHTML = `
+                    <div class="tp-split-col-header">
+                        <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
+                        <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(עברית מודרנית ובהירה)</span>
+                    </div>
+                `;
+                colPeshatBody = document.createElement('div');
+                colPeshatBody.className = 'tp-split-col-body';
+                colPeshat.appendChild(colPeshatBody);
+            }
 
-            // Leftmost column: Simple explanation ("במילים פשוטות") - only in 3-column mode
             let colSimple = null;
             let colSimpleBody = null;
-            if (is3Col) {
+            if (showS) {
                 colSimple = document.createElement('div');
                 colSimple.className = 'tp-split-column tp-split-column-simple';
                 colSimple.innerHTML = `
@@ -8245,42 +9486,16 @@ function initTanakhPeshatView() {
                 colSimple.appendChild(colSimpleBody);
             }
 
-            if (!hasPeshat) {
-                colPeshatBody.innerHTML = `
-                    <div class="tp-notice-box" style="margin-top: 1rem;">
-                        <div style="font-size: 1.6rem; margin-bottom: 0.5rem; color: var(--accent-gold);"><i class="fa-solid fa-circle-info"></i></div>
-                        <div style="font-weight: bold; font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--text-primary);">ביאור פשט הטקסט</div>
-                        ביאור הפשט במילים פשוטות ומודרניות הושלם במלואו עבור <strong>כל חמשת חומשי תורה וכל 13 ספרי הכתובים</strong>.<br>
-                        הטקסט המקראי עבור <strong>ספר ${TpState.book}</strong> מוצג כסדרו מימין. ביאור פשט ייעודי לספר זה נמצא בהכנה.
-                    </div>
-                `;
-                if (colSimpleBody) {
-                    colSimpleBody.innerHTML = `
-                        <div class="tp-notice-box" style="margin-top: 1rem;">
-                            <div style="font-size: 1.6rem; margin-bottom: 0.5rem; color: #27ae60;"><i class="fa-solid fa-lightbulb"></i></div>
-                            <div style="font-weight: bold; font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--text-primary);">במילים פשוטות</div>
-                            הסבר פשוט לכל אדם מוטמע במלואו ב<strong>מגילת רות</strong>, ויורחב בהדרגה לשאר ספרי התנ"ך.
-                        </div>
-                    `;
-                }
-            }
-
             verses.forEach(v => {
-                const vKey = `${v.chapter}_${v.verse}`;
-                const rawMikra = TpState.withNikud ? v.originalText : v.cleanText;
-                const mikraText = TpState.searchQuery ? highlightQuery(rawMikra, TpState.searchQuery) : rawMikra;
-                const vNum = numberToHebrew(v.verse);
-                const cNum = numberToHebrew(v.chapter);
+                const { vKey, mikraText, vNum, cNum, peshatText, simpleText } = prepareVerseData(v);
                 const vNumPrefix = TpState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span>` : '';
                 const chapterPrefix = TpState.chapter === 'all' && v.verse === 1 ? `<div style="font-weight: bold; color: var(--accent-gold); font-size: 1rem; margin: 0.8rem 0 0.3rem 0; padding-bottom: 0.2rem; border-bottom: 1px solid var(--border-gold);">פרק ${cNum}</div>` : '';
 
-                // Verse Mikra element
                 const divM = document.createElement('div');
                 divM.className = 'tp-split-verse-item';
                 divM.setAttribute('data-vkey', vKey);
                 divM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} • לחץ לפרטים`;
                 divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
-
                 if (chapterPrefix) {
                     const cDiv = document.createElement('div');
                     cDiv.innerHTML = chapterPrefix;
@@ -8288,109 +9503,50 @@ function initTanakhPeshatView() {
                 }
                 colMikraBody.appendChild(divM);
 
-                // Verse Peshat & Simple elements
                 let divP = null;
-                let divS = null;
-
-                if (hasPeshat) {
-                    const rawPeshat = getVersePeshat(v);
-                    const layers = parsePeshatLayers(rawPeshat);
-
-                    if (is3Col) {
-                        // In 3-column mode: Column 2 displays ONLY the literal peshat!
-                        const literalContent = layers.literal || '';
-                        const peshatText = TpState.searchQuery ? highlightQuery(literalContent, TpState.searchQuery) : literalContent;
-
-                        divP = document.createElement('div');
-                        divP.className = 'tp-split-peshat-item';
-                        divP.setAttribute('data-vkey', vKey);
-                        divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
-                        divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
-
-                        if (chapterPrefix) {
-                            const cDivP = document.createElement('div');
-                            cDivP.innerHTML = chapterPrefix;
-                            colPeshatBody.appendChild(cDivP);
-                        }
-                        colPeshatBody.appendChild(divP);
-
-                        // Column 3 displays the Simple Explanation
-                        const simpleContent = layers.simple || '';
-                        const simpleText = TpState.searchQuery ? highlightQuery(simpleContent, TpState.searchQuery) : simpleContent;
-
-                        divS = document.createElement('div');
-                        divS.className = 'tp-split-simple-item';
-                        divS.setAttribute('data-vkey', vKey);
-                        divS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
-                        divS.innerHTML = `${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic; font-size: 0.88em;">הסבר במילים פשוטות יתווסף בהמשך</span>'}</div>`;
-
-                        if (chapterPrefix) {
-                            const cDivS = document.createElement('div');
-                            cDivS.innerHTML = chapterPrefix;
-                            colSimpleBody.appendChild(cDivS);
-                        }
-                        colSimpleBody.appendChild(divS);
-                    } else {
-                        // In 2-column mode: Column 2 displays rawPeshat (with the box underneath)
-                        const peshatText = TpState.searchQuery ? highlightQuery(rawPeshat, TpState.searchQuery) : rawPeshat;
-
-                        divP = document.createElement('div');
-                        divP.className = 'tp-split-peshat-item';
-                        divP.setAttribute('data-vkey', vKey);
-                        divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
-                        divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
-
-                        if (chapterPrefix) {
-                            const cDivP = document.createElement('div');
-                            cDivP.innerHTML = chapterPrefix;
-                            colPeshatBody.appendChild(cDivP);
-                        }
-                        colPeshatBody.appendChild(divP);
+                if (colPeshatBody) {
+                    divP = document.createElement('div');
+                    divP.className = 'tp-split-peshat-item';
+                    divP.setAttribute('data-vkey', vKey);
+                    divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                    divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
+                    if (chapterPrefix) {
+                        const cDivP = document.createElement('div');
+                        cDivP.innerHTML = chapterPrefix;
+                        colPeshatBody.appendChild(cDivP);
                     }
-
-                    // Synchronized Hover and Click across all available columns
-                    const items = [divM, divP, divS].filter(Boolean);
-                    items.forEach(el => {
-                        el.addEventListener('mouseenter', () => {
-                            items.forEach(it => it.classList.add('tp-hover-sync'));
-                        });
-                        el.addEventListener('mouseleave', () => {
-                            items.forEach(it => it.classList.remove('tp-hover-sync'));
-                        });
-                        el.addEventListener('click', (e) => {
-                            e.stopPropagation();
-                            showDetail(v, divM);
-                        });
-                    });
-                } else {
-                    divM.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        showDetail(v, divM);
-                    });
+                    colPeshatBody.appendChild(divP);
                 }
+
+                let divS = null;
+                if (colSimpleBody) {
+                    divS = document.createElement('div');
+                    divS.className = 'tp-split-simple-item';
+                    divS.setAttribute('data-vkey', vKey);
+                    divS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
+                    divS.innerHTML = `${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic; font-size: 0.88em;">—</span>'}</div>`;
+                    if (chapterPrefix) {
+                        const cDivS = document.createElement('div');
+                        cDivS.innerHTML = chapterPrefix;
+                        colSimpleBody.appendChild(cDivS);
+                    }
+                    colSimpleBody.appendChild(divS);
+                }
+
+                bindSyncedVerseGroup([divM, divP, divS], v, divM);
             });
 
             splitContainer.appendChild(colMikra);
-            splitContainer.appendChild(colPeshat);
-            if (colSimple) {
-                splitContainer.appendChild(colSimple);
-            }
+            if (colPeshat) splitContainer.appendChild(colPeshat);
+            if (colSimple) splitContainer.appendChild(colSimple);
             textContent.appendChild(splitContainer);
         } else {
-            // Rows layout: each verse is a card with biblical verse and peshat row
-            textContent.innerHTML = '';
+            // Cards / Rows layout: each verse is a card
             const rowsContainer = document.createElement('div');
             rowsContainer.className = 'tp-rows-container';
 
             verses.forEach(v => {
-                const vKey = `${v.chapter}_${v.verse}`;
-                const rawMikra = TpState.withNikud ? v.originalText : v.cleanText;
-                const mikraText = TpState.searchQuery ? highlightQuery(rawMikra, TpState.searchQuery) : rawMikra;
-                const vNum = numberToHebrew(v.verse);
-                const cNum = numberToHebrew(v.chapter);
-                const rawPeshat = getVersePeshat(v);
-                const peshatText = TpState.searchQuery ? highlightQuery(rawPeshat, TpState.searchQuery) : rawPeshat;
-
+                const { vKey, mikraText, vNum, cNum, rawPeshat, peshatText, simpleText } = prepareVerseData(v);
                 const card = document.createElement('div');
                 card.className = 'tp-row-card';
                 card.setAttribute('data-vkey', vKey);
@@ -8398,15 +9554,19 @@ function initTanakhPeshatView() {
                 let parashaInfo = v.parasha ? ` • פרשת ${v.parasha}` : '';
                 if (v.aliyahName) parashaInfo += `, ${v.aliyahName}`;
 
-                let peshatBlock = '';
-                if (hasPeshat) {
-                    peshatBlock = `
-                        <div class="tp-row-peshat">
-                            <span class="tp-row-peshat-badge"><i class="fa-solid fa-feather-pointed"></i> פשט</span>
-                            <div style="flex: 1;">${peshatText || '—'}</div>
-                        </div>
-                    `;
-                }
+                const peshatBlock = showP ? `
+                    <div class="tp-row-peshat">
+                        <span class="tp-row-peshat-badge"><i class="fa-solid fa-feather-pointed"></i> פשט</span>
+                        <div style="flex: 1;">${peshatText || '—'}</div>
+                    </div>
+                ` : '';
+
+                const simpleBlock = showS ? `
+                    <div class="tp-row-simple">
+                        <span class="tp-row-simple-badge"><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span>
+                        <div style="flex: 1;">${simpleText || '—'}</div>
+                    </div>
+                ` : '';
 
                 card.innerHTML = `
                     <div class="tp-row-header">
@@ -8414,7 +9574,7 @@ function initTanakhPeshatView() {
                             <i class="fa-solid fa-scroll"></i> ${v.bookHeb} פרק ${cNum} פסוק ${vNum}${parashaInfo}
                         </div>
                         <div class="tp-row-actions">
-                            <button type="button" class="category-tab tp-card-copy-btn" title="העתק פסוק ופשט" style="padding: 0.15rem 0.5rem; font-size: 0.78rem; cursor: pointer; color: var(--accent-gold); border-color: var(--border-gold);">
+                            <button type="button" class="tp-chip-btn tp-card-copy-btn" title="העתק פסוק" style="padding: 0.15rem 0.5rem; font-size: 0.78rem; color: var(--accent-gold); border-color: var(--border-gold);">
                                 <i class="fa-solid fa-copy"></i>
                             </button>
                         </div>
@@ -8423,17 +9583,16 @@ function initTanakhPeshatView() {
                         ${TpState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span> ` : ''}${mikraText}
                     </div>
                     ${peshatBlock}
+                    ${simpleBlock}
                 `;
 
-                // Quick copy button on the card
                 const copyBtnCard = card.querySelector('.tp-card-copy-btn');
                 if (copyBtnCard) {
                     copyBtnCard.addEventListener('click', (e) => {
                         e.stopPropagation();
                         const src = formatVerseSource(v);
-                        const plainPeshat = rawPeshat ? htmlToPlainText(rawPeshat) : '';
-                        const peshatStr = plainPeshat ? `\n[פשט]: ${plainPeshat}` : '';
-                        window.copyPlainText(`${v.originalText} (${src})${peshatStr}`, copyBtnCard);
+                        const layersStr = formatVerseLayerCopyText(v, rawPeshat).replace(/\n    /g, '\n');
+                        window.copyPlainText(`${v.originalText} (${src})${layersStr}`, copyBtnCard);
                     });
                 }
 
@@ -8512,7 +9671,7 @@ function initTanakhPeshatView() {
     window.renderTanakhPeshatView = renderView;
 
     // Initial setup
-    updateLayoutButtonsUI();
+    syncControlsUI();
     updateChapterSelect();
     renderView();
 }

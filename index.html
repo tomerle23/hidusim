@@ -681,12 +681,96 @@
                     <p style="text-align: center; color: var(--text-muted); margin-bottom: 2rem;">הקלד פסוק וקבל בבת אחת: גימטריה, חזרת מילים וראשי/סופי תיבות</p>
 
                     <!-- Input -->
-                    <div class="calc-input-wrapper" style="margin-bottom: 2rem;">
+                    <div class="calc-input-wrapper" style="margin-bottom: 1rem;">
                         <textarea id="uva-input" class="calc-input" style="height: 90px; padding: 0.75rem; font-family: var(--font-serif); font-size: 1.25rem; resize: vertical;" placeholder="הדבק או הקלד פסוק שלם (למשל: בראשית ברא אלהים את השמים ואת הארץ)..."></textarea>
+                    </div>
+
+                    <!-- AI Action Bar & Collapsible Gemini API Settings -->
+                    <div id="uva-ai-bar" style="display: flex; justify-content: center; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem;">
+                        <button type="button" id="uva-ai-generate-btn" style="background: linear-gradient(135deg, var(--accent-gold), #b8860b); color: #1a1a2e; border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.65rem 1.4rem; font-size: 1rem; font-weight: 800; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12); transition: transform 0.15s, box-shadow 0.15s;">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> כתוב חידוש ב־AI
+                        </button>
+                        <button type="button" id="uva-ai-settings-btn" style="background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.6rem 1rem; font-size: 0.9rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+                            <i class="fa-solid fa-key" style="color: var(--accent-gold);"></i> הגדרות Gemini API
+                            <span id="uva-ai-key-status" style="font-size: 0.75rem; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(128, 128, 128, 0.15); color: var(--text-muted); font-weight: 700;">לא הוגדר</span>
+                        </button>
+                    </div>
+
+                    <div id="uva-ai-settings-panel" style="display: none; background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.9rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+                            <strong style="color: var(--accent-gold); font-size: 1.05rem;"><i class="fa-solid fa-key"></i> חיבור ישיר ל־Google Gemini</strong>
+                            <button type="button" id="uva-ai-close-settings-btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-muted); border-radius: var(--border-radius-sm); padding: 0.2rem 0.6rem; font-size: 0.8rem; cursor: pointer;">סגור</button>
+                        </div>
+                        <div id="uva-ai-settings-notice" style="display: none; margin-bottom: 0.85rem; padding: 0.6rem 0.9rem; border-radius: var(--border-radius-sm); background: rgba(234, 179, 8, 0.14); border-right: 3px solid var(--accent-gold); color: var(--text-primary); font-size: 0.9rem; font-weight: 600;"></div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.85rem; margin-bottom: 0.85rem;">
+                            <div>
+                                <label for="uva-ai-api-key-input" style="display: block; font-size: 0.82rem; font-weight: bold; color: var(--text-muted); margin-bottom: 0.3rem;">מפתח Gemini API</label>
+                                <input type="password" id="uva-ai-api-key-input" class="calc-input" style="width: 100%; padding: 0.5rem 0.75rem; font-size: 0.95rem; text-align: left; direction: ltr;" placeholder="הדבק מפתח Gemini API (AIza...)" autocomplete="off">
+                            </div>
+                            <div>
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.3rem;">
+                                    <label for="uva-ai-model-select" style="display: block; font-size: 0.82rem; font-weight: bold; color: var(--text-muted); margin: 0;">מודל Gemini</label>
+                                    <button type="button" id="uva-ai-refresh-models-btn" style="background: var(--bg-primary); color: var(--accent-gold); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.12rem 0.5rem; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 0.25rem;">
+                                        <i class="fa-solid fa-arrows-rotate"></i> רענן מודלים
+                                    </button>
+                                </div>
+                                <select id="uva-ai-model-select" class="sort-select" style="width: 100%; padding: 0.5rem 0.75rem; font-size: 0.92rem;">
+                                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (מומלץ - מהיר ואיכותי)</option>
+                                    <option value="gemini-3.8-pro">Gemini 3.8 Pro (מעמיק יותר)</option>
+                                    <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 0.9rem;">
+                            <label for="uva-ai-extra-prompt" style="display: block; font-size: 0.82rem; font-weight: bold; color: var(--text-muted); margin-bottom: 0.3rem;">הנחיה נוספת לכתיבת החידוש (אופציונלי)</label>
+                            <input type="text" id="uva-ai-extra-prompt" class="calc-input" style="width: 100%; padding: 0.5rem 0.75rem; font-size: 0.92rem;" placeholder="הנחיה נוספת אופציונלית (למשל: דגש על פרשת השבוע / סגנון חסידי / קצר וממוקד)...">
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <button type="button" id="uva-ai-save-key-btn" style="background: var(--accent-gold); color: #1a1a2e; border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.45rem 1rem; font-size: 0.88rem; font-weight: 700; cursor: pointer;">שמור מפתח</button>
+                                <button type="button" id="uva-ai-clear-key-btn" style="background: var(--bg-primary); color: #c92a2a; border: 1px solid #ff8787; border-radius: var(--border-radius-sm); padding: 0.45rem 0.9rem; font-size: 0.88rem; font-weight: 600; cursor: pointer;">מחק מפתח</button>
+                            </div>
+                            <div style="font-size: 0.8rem; color: var(--text-muted);">
+                                המפתח נשמר מקומית בדפדפן שלך בלבד (<code>localStorage</code>) ואינו נשלח לשום שרת חיצוני מלבד Google Gemini.
+                                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color: var(--accent-gold); text-decoration: underline; margin-right: 0.35rem;">קבלת מפתח חינמי ב־Google AI Studio</a>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Results (hidden until input) -->
                     <div id="uva-results" style="display: none;">
+
+                        <!-- AI Chidush Output Card -->
+                        <div id="uva-ai-output-panel" style="display: none; margin-bottom: 1.5rem; background: var(--bg-secondary); border: 2px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.5rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+                                <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                                    <h3 style="color: var(--accent-gold); margin: 0; font-size: 1.25rem;">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> חידוש תורה מבוסס AI (פרד״ס)
+                                    </h3>
+                                    <span id="uva-ai-model-badge" style="font-size: 0.76rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: rgba(var(--accent-gold-rgb), 0.14); color: var(--accent-gold); border: 1px solid var(--border-gold); font-weight: 700;"></span>
+                                </div>
+                                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
+                                    <button type="button" id="uva-ai-regen-btn" style="background: var(--bg-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.3rem 0.7rem; font-size: 0.82rem; font-weight: 600; color: var(--accent-gold); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                                        <i class="fa-solid fa-rotate"></i> צור מחדש
+                                    </button>
+                                    <button type="button" id="uva-ai-copy-btn" style="background: var(--bg-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.3rem 0.7rem; font-size: 0.82rem; font-weight: 600; color: var(--accent-gold); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                                        <i class="fa-solid fa-copy"></i> העתק חידוש
+                                    </button>
+                                    <button type="button" id="uva-ai-to-scribe-btn" style="background: var(--accent-gold); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.3rem 0.8rem; font-size: 0.82rem; font-weight: 700; color: #1a1a2e; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                                        <i class="fa-solid fa-feather"></i> העבר לשולחן הכתיבה
+                                    </button>
+                                    <button type="button" id="uva-ai-close-btn" style="background: transparent; border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); padding: 0.3rem 0.65rem; font-size: 0.82rem; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
+                                        <i class="fa-solid fa-xmark"></i> סגור
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="uva-ai-loading" style="display: none; text-align: center; padding: 2rem 1rem; color: var(--accent-gold); font-size: 1.05rem; font-weight: 600;">
+                                <i class="fa-solid fa-spinner fa-spin" style="font-size: 1.4rem; margin-left: 0.5rem;"></i>
+                                מנתח את הגימטריה, חזרות המילים וראשי/סופי התיבות וכותב חידוש פרד״ס...
+                            </div>
+                            <div id="uva-ai-error" style="display: none; padding: 1rem; border-radius: var(--border-radius-sm); background: #ffe3e3; border-right: 4px solid #c92a2a; color: #c92a2a; font-weight: 600;"></div>
+                            <div id="uva-ai-content" style="display: none; font-family: var(--font-serif); line-height: 1.75; color: var(--text-primary);"></div>
+                        </div>
 
                         <!-- Grid layout: 2 columns top (Gematria + Repetition), full width bottom (Rashei/Sofei Teivot) -->
                         <div class="uva-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; align-items: start;">
@@ -885,7 +969,7 @@
             <section id="parashot-view" class="page-view">
                 <div class="pv-main-container" style="max-width: 100%; margin: 0 auto; width: 100%;">
                     <!-- Header -->
-                    <div style="text-align: center; margin-bottom: 1.5rem;">
+                    <div class="tp-header tp-hide-in-focus" style="text-align: center; margin-bottom: 1.5rem;">
                         <h2 class="logo-title" style="font-size: 2.2rem; margin-bottom: 0.4rem;">
                             <i class="fa-solid fa-scroll"></i> קריאת פרשות ועליות ברצף
                         </h2>
@@ -895,7 +979,7 @@
                     </div>
 
                     <!-- Top Selection Bar: Chumash & Parasha & Scope -->
-                    <div style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
+                    <div class="tp-top-nav-bar" style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
                         <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center;">
                             <!-- Scope toggle (Single Parasha vs All Parashot cross-section) -->
                             <div style="display: flex; background: var(--bg-card); border-radius: 20px; padding: 2px; border: 1px solid var(--border-gold);">
@@ -961,65 +1045,120 @@
                     </div>
 
                     <!-- Controls & Preferences Bar -->
-                    <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); padding: 0.75rem 1.25rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
-                        <!-- Display toggles -->
-                        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-                            <!-- Nikud toggle -->
-                            <div style="display: flex; background: var(--bg-secondary); border-radius: 20px; padding: 2px; border: 1px solid var(--border-color);">
-                                <button type="button" id="pv-nikud-with" class="pv-toggle-btn active" style="padding: 0.25rem 0.75rem; font-size: 0.82rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;">
-                                    עם ניקוד וטעמים
-                                </button>
-                                <button type="button" id="pv-nikud-without" class="pv-toggle-btn" style="padding: 0.25rem 0.75rem; font-size: 0.82rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);">
-                                    ללא ניקוד (אותיות)
-                                </button>
+                    <div class="tp-toolbar">
+                        <!-- Row 1: Layout modes, Independent Layer Toggles & Window Actions -->
+                        <div class="tp-toolbar-row">
+                            <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Layout segmented group -->
+                                <div class="tp-seg-group" role="group" aria-label="תצוגת קריאה">
+                                    <button type="button" id="pv-layout-aligned" class="tp-seg-btn active" title="קריאה נוחה ב-1/2/3 טורים כשהפסוקים מיושרים שורה מול שורה">
+                                        <i class="fa-solid fa-table-cells"></i> טורים מיושרים
+                                    </button>
+                                    <button type="button" id="pv-layout-continuous" class="tp-seg-btn" title="תצוגה רצופה כמו ספר: (א) פסוק (ב) פסוק (ג) פסוק">
+                                        <i class="fa-solid fa-align-justify"></i> טקסט רצוף
+                                    </button>
+                                    <button type="button" id="pv-layout-split" class="tp-seg-btn" title="טורים נפרדים זה לצד זה">
+                                        <i class="fa-solid fa-table-columns"></i> טורים חופשיים
+                                    </button>
+                                    <button type="button" id="pv-layout-rows" class="tp-seg-btn" title="כרטיס נפרד לכל פסוק">
+                                        <i class="fa-solid fa-bars"></i> כרטיסים
+                                    </button>
+                                </div>
+
+                                <!-- Independent Layer ON/OFF toggles -->
+                                <div class="tp-layer-group" role="group" aria-label="שכבות ביאור">
+                                    <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">שכבות:</span>
+                                    <button type="button" id="pv-toggle-peshat" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true" title="הדלקה או כיבוי של ביאור הפשט">
+                                        <i class="fa-solid fa-feather-pointed"></i> <span>ביאור הפשט</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                    <button type="button" id="pv-toggle-simple" class="tp-layer-btn tp-layer-simple active" aria-pressed="true" title="הדלקה או כיבוי של ההסבר במילים פשוטות">
+                                        <i class="fa-solid fa-lightbulb"></i> <span>במילים פשוטות</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Layout toggle -->
-                            <div style="display: flex; background: var(--bg-secondary); border-radius: 20px; padding: 2px; border: 1px solid var(--border-color);">
-                                <button type="button" id="pv-layout-continuous" class="pv-toggle-btn active" style="padding: 0.25rem 0.75rem; font-size: 0.82rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;">
-                                    טקסט רציף (ספר תורה)
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Focus / Clean Reader Mode toggle -->
+                                <button type="button" id="pv-focus-btn" class="tp-chip-btn" aria-pressed="false" title="מצב קריאה נקי — מסתיר כותרות וממקסם את הטורים">
+                                    <i class="fa-solid fa-expand"></i> <span id="pv-focus-text">קריאה נקייה</span>
                                 </button>
-                                <button type="button" id="pv-layout-verses" class="pv-toggle-btn" style="padding: 0.25rem 0.75rem; font-size: 0.82rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);">
-                                    שורה לכל פסוק
+
+                                <!-- Full Width toggle button -->
+                                <button type="button" id="pv-width-toggle-btn" class="tp-chip-btn active" title="החלף בין תצוגת מסך מלאה לתצוגה ממורכזת">
+                                    <i class="fa-solid fa-arrows-left-right"></i> <span id="pv-width-toggle-text">מסך רחב מלא</span>
+                                </button>
+
+                                <!-- Copy text button -->
+                                <button type="button" id="pv-copy-btn" class="tp-chip-btn" title="העתק את התצוגה הנוכחית">
+                                    <i class="fa-solid fa-copy"></i> העתק טקסט
                                 </button>
                             </div>
-
-                            <!-- Verse numbers toggle -->
-                            <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer; user-select: none;">
-                                <input type="checkbox" id="pv-show-verse-numbers" checked style="cursor: pointer;">
-                                מספור פסוקים
-                            </label>
-
-                            <!-- Peshat split view toggle -->
-                            <button type="button" id="pv-peshat-toggle" class="pv-toggle-btn" style="padding: 0.28rem 0.85rem; font-size: 0.82rem; border-radius: 18px; border: 1px solid var(--border-gold); cursor: pointer; background: transparent; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.4rem; font-weight: bold; transition: all 0.2s;">
-                                <i class="fa-solid fa-columns"></i> פשט טקסט (פיצול מסך)
-                            </button>
                         </div>
 
-                        <!-- Actions & Font size -->
-                        <div style="display: flex; gap: 0.6rem; align-items: center;">
-                            <!-- Font size adjustment -->
-                            <div style="display: flex; align-items: center; gap: 0.25rem; border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.15rem 0.4rem;">
-                                <button type="button" id="pv-font-dec" title="הקטן גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 0.1rem 0.35rem;">א-</button>
-                                <span style="font-size: 0.75rem; color: var(--text-muted); border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0 0.3rem;">גודל</span>
-                                <button type="button" id="pv-font-inc" title="הגדל גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 1.05rem; font-weight: bold; padding: 0.1rem 0.35rem;">א+</button>
+                        <!-- Row 2: Typography & Reading Ergonomics -->
+                        <div class="tp-toolbar-row">
+                            <div style="display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Nikud toggle -->
+                                <div class="tp-seg-group" role="group" aria-label="ניקוד">
+                                    <button type="button" id="pv-nikud-with" class="tp-seg-btn active">
+                                        עם ניקוד וטעמים
+                                    </button>
+                                    <button type="button" id="pv-nikud-without" class="tp-seg-btn">
+                                        ללא ניקוד (אותיות)
+                                    </button>
+                                </div>
+
+                                <!-- Bold toggle -->
+                                <button type="button" id="pv-bold-btn" class="tp-chip-btn" aria-pressed="false" title="הדגשת כתב (Bold)">
+                                    <strong style="font-size: 0.95rem;">B</strong> <span>מודגש</span>
+                                </button>
+
+                                <!-- Font style toggle -->
+                                <button type="button" id="pv-font-style-btn" class="tp-chip-btn" aria-pressed="false" title="החלף בין גופן תורני סריף לגופן נקי אחיד">
+                                    <i class="fa-solid fa-font"></i> <span id="pv-font-style-text">גופן ספר</span>
+                                </button>
+
+                                <!-- Justify toggle -->
+                                <button type="button" id="pv-justify-btn" class="tp-chip-btn" aria-pressed="false" title="יישור טקסט דו-צדדי לשוליים">
+                                    <i class="fa-solid fa-align-justify"></i> <span>יישור</span>
+                                </button>
+
+                                <!-- Density / Line-spacing segmented group -->
+                                <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                                    <span style="font-size: 0.8rem; color: var(--text-muted);">מרווח:</span>
+                                    <div class="tp-seg-group" role="group" aria-label="מרווח שורות" title="מרווח שורות">
+                                        <button type="button" id="pv-density-compact" class="tp-seg-btn">צפוף</button>
+                                        <button type="button" id="pv-density-normal" class="tp-seg-btn active">רגיל</button>
+                                        <button type="button" id="pv-density-relaxed" class="tp-seg-btn">מרווח</button>
+                                    </div>
+                                </div>
                             </div>
 
-                            <!-- Copy text button -->
-                            <button type="button" id="pv-copy-btn" class="category-tab" style="padding: 0.3rem 0.8rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.35rem; color: var(--accent-gold); border-color: var(--border-gold); cursor: pointer;">
-                                <i class="fa-solid fa-copy"></i> העתק טקסט
-                            </button>
+                            <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Verse numbers toggle -->
+                                <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer; user-select: none;">
+                                    <input type="checkbox" id="pv-show-verse-numbers" checked style="cursor: pointer;">
+                                    מספור פסוקים
+                                </label>
+
+                                <!-- Font size adjustment -->
+                                <div style="display: flex; align-items: center; gap: 0.25rem; border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.15rem 0.4rem;">
+                                    <button type="button" id="pv-font-dec" title="הקטן גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 0.1rem 0.35rem;">א-</button>
+                                    <span id="pv-font-size-val" style="font-size: 0.75rem; color: var(--text-muted); border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0 0.3rem;">22</span>
+                                    <button type="button" id="pv-font-inc" title="הגדל גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 1.05rem; font-weight: bold; padding: 0.1rem 0.35rem;">א+</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <!-- Stats & Info Ribbon -->
-                    <div id="pv-stats-ribbon" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                    <div id="pv-stats-ribbon" class="tp-stats-ribbon tp-hide-in-focus" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                         <!-- Will be populated dynamically -->
                     </div>
 
                     <!-- Continuous Text Card -->
                     <div id="pv-text-card" style="background: var(--bg-card); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 2.2rem 2.5rem; box-shadow: var(--shadow-card); min-height: 400px; position: relative;">
-                        <div id="pv-text-content" style="font-family: var(--font-serif); font-size: 1.55rem; line-height: 2.4; text-align: justify; direction: rtl; color: var(--text-primary); transition: font-size 0.2s;">
+                        <div id="pv-text-content" style="font-size: 22px; direction: rtl; color: var(--text-primary); transition: font-size 0.2s;">
                             <!-- Continuous text rendered here -->
                         </div>
                     </div>
@@ -1050,7 +1189,7 @@
             <section id="tanakh-peshat-view" class="page-view">
                 <div class="tp-main-container" style="max-width: 100%; margin: 0 auto; width: 100%;">
                     <!-- Header -->
-                    <div style="text-align: center; margin-bottom: 1.5rem;">
+                    <div class="tp-header tp-hide-in-focus" style="text-align: center; margin-bottom: 1.5rem;">
                         <h2 class="logo-title" style="font-size: 2.2rem; margin-bottom: 0.4rem;">
                             <i class="fa-solid fa-book-open-reader"></i> פשט תנ"ך
                         </h2>
@@ -1060,7 +1199,7 @@
                     </div>
 
                     <!-- Top Selection Bar: Book, Chapter & Search -->
-                    <div style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
+                    <div class="tp-top-nav-bar" style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
                         <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center;">
                             <!-- Book select -->
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -1104,66 +1243,119 @@
                     </div>
 
                     <!-- Chapter Progress & Quick Navigation Pills Bar -->
-                    <div id="tp-chapter-pills-box" class="tp-chapter-pills-container">
+                    <div id="tp-chapter-pills-box" class="tp-chapter-pills-container tp-hide-in-focus">
                         <!-- Populated dynamically with green completed indicators -->
                     </div>
 
                     <!-- Display Options Bar -->
-                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
-                        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-                            <!-- Layout toggle (3 columns vs 2 columns vs Rows) -->
-                            <div style="display: flex; background: var(--bg-secondary); border-radius: 20px; padding: 2px; border: 1px solid var(--border-color); gap: 2px;">
-                                <button type="button" id="tp-layout-split3" class="pv-toggle-btn active" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;" title="פיצול ל-3 טורים: מקרא, פשט, והסבר במילים פשוטות">
-                                    <i class="fa-solid fa-table-columns"></i> 3 טורים (כולל הסבר פשוט)
-                                </button>
-                                <button type="button" id="tp-layout-split" class="pv-toggle-btn" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);" title="פיצול ל-2 טורים: מקרא ופשט">
-                                    <i class="fa-solid fa-columns"></i> 2 טורים
-                                </button>
-                                <button type="button" id="tp-layout-rows" class="pv-toggle-btn" style="padding: 0.28rem 0.85rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);" title="תצוגת שורה אחר שורה">
-                                    <i class="fa-solid fa-bars"></i> שורה אחר שורה
-                                </button>
+                    <div class="tp-toolbar">
+                        <!-- Row 1: Layout modes & Independent Layer Toggles -->
+                        <div class="tp-toolbar-row">
+                            <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Layout segmented group -->
+                                <div class="tp-seg-group" role="group" aria-label="תצוגת קריאה">
+                                    <button type="button" id="tp-layout-aligned" class="tp-seg-btn active" title="קריאה נוחה ב-1/2/3 טורים כשהפסוקים מיושרים שורה מול שורה">
+                                        <i class="fa-solid fa-table-cells"></i> טורים מיושרים
+                                    </button>
+                                    <button type="button" id="tp-layout-continuous" class="tp-seg-btn" title="תצוגה רצופה כמו ספר: (א) פסוק (ב) פסוק (ג) פסוק">
+                                        <i class="fa-solid fa-align-justify"></i> טקסט רצוף
+                                    </button>
+                                    <button type="button" id="tp-layout-split" class="tp-seg-btn" title="טורים נפרדים זה לצד זה">
+                                        <i class="fa-solid fa-table-columns"></i> טורים חופשיים
+                                    </button>
+                                    <button type="button" id="tp-layout-rows" class="tp-seg-btn" title="כרטיס נפרד לכל פסוק">
+                                        <i class="fa-solid fa-bars"></i> כרטיסים
+                                    </button>
+                                </div>
+
+                                <!-- Independent Layer ON/OFF toggles -->
+                                <div class="tp-layer-group" role="group" aria-label="שכבות ביאור">
+                                    <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">שכבות:</span>
+                                    <button type="button" id="tp-toggle-peshat" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true" title="הדלקה או כיבוי של ביאור הפשט">
+                                        <i class="fa-solid fa-feather-pointed"></i> <span>ביאור הפשט</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                    <button type="button" id="tp-toggle-simple" class="tp-layer-btn tp-layer-simple active" aria-pressed="true" title="הדלקה או כיבוי של ההסבר במילים פשוטות">
+                                        <i class="fa-solid fa-lightbulb"></i> <span>במילים פשוטות</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <!-- Nikud toggle -->
-                            <div style="display: flex; background: var(--bg-secondary); border-radius: 20px; padding: 2px; border: 1px solid var(--border-color);">
-                                <button type="button" id="tp-nikud-with" class="pv-toggle-btn active" style="padding: 0.25rem 0.75rem; font-size: 0.82rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;">
-                                    עם ניקוד
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Focus / Clean Reader Mode toggle -->
+                                <button type="button" id="tp-focus-btn" class="tp-chip-btn" aria-pressed="false" title="מצב קריאה נקי — מסתיר כותרות וממקסם את הטורים">
+                                    <i class="fa-solid fa-expand"></i> <span id="tp-focus-text">קריאה נקייה</span>
                                 </button>
-                                <button type="button" id="tp-nikud-without" class="pv-toggle-btn" style="padding: 0.25rem 0.75rem; font-size: 0.82rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);">
-                                    ללא ניקוד
+
+                                <!-- Full Width toggle button -->
+                                <button type="button" id="tp-width-toggle-btn" class="tp-chip-btn active" title="החלף בין תצוגת מסך מלאה לתצוגה ממורכזת">
+                                    <i class="fa-solid fa-arrows-left-right"></i> <span id="tp-width-toggle-text">מסך רחב מלא</span>
+                                </button>
+
+                                <!-- Copy text button -->
+                                <button type="button" id="tp-copy-btn" class="tp-chip-btn" title="העתק את התצוגה הנוכחית">
+                                    <i class="fa-solid fa-copy"></i> העתק מקרא ופשט
                                 </button>
                             </div>
-
-                            <!-- Verse numbers toggle -->
-                            <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer; user-select: none;">
-                                <input type="checkbox" id="tp-show-verse-numbers" checked style="cursor: pointer;">
-                                מספור פסוקים
-                            </label>
                         </div>
 
-                        <!-- Actions & Font size -->
-                        <div style="display: flex; gap: 0.6rem; align-items: center;">
-                            <!-- Font size adjustment -->
-                            <div style="display: flex; align-items: center; gap: 0.25rem; border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.15rem 0.4rem;">
-                                <button type="button" id="tp-font-dec" title="הקטן גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 0.1rem 0.35rem;">א-</button>
-                                <span id="tp-font-size-val" style="font-size: 0.75rem; color: var(--text-muted); border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0 0.3rem;">22</span>
-                                <button type="button" id="tp-font-inc" title="הגדל גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 1.05rem; font-weight: bold; padding: 0.1rem 0.35rem;">א+</button>
+                        <!-- Row 2: Typography & Reading Ergonomics -->
+                        <div class="tp-toolbar-row">
+                            <div style="display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Nikud toggle -->
+                                <div class="tp-seg-group" role="group" aria-label="ניקוד">
+                                    <button type="button" id="tp-nikud-with" class="tp-seg-btn active">
+                                        עם ניקוד
+                                    </button>
+                                    <button type="button" id="tp-nikud-without" class="tp-seg-btn">
+                                        ללא ניקוד
+                                    </button>
+                                </div>
+
+                                <!-- Bold toggle -->
+                                <button type="button" id="tp-bold-btn" class="tp-chip-btn" aria-pressed="false" title="הדגשת כתב (Bold)">
+                                    <strong style="font-size: 0.95rem;">B</strong> <span>מודגש</span>
+                                </button>
+
+                                <!-- Font style toggle -->
+                                <button type="button" id="tp-font-style-btn" class="tp-chip-btn" aria-pressed="false" title="החלף בין גופן תורני סריף לגופן נקי אחיד">
+                                    <i class="fa-solid fa-font"></i> <span id="tp-font-style-text">גופן ספר</span>
+                                </button>
+
+                                <!-- Justify toggle -->
+                                <button type="button" id="tp-justify-btn" class="tp-chip-btn" aria-pressed="false" title="יישור טקסט דו-צדדי לשוליים">
+                                    <i class="fa-solid fa-align-justify"></i> <span>יישור</span>
+                                </button>
+
+                                <!-- Density / Line-spacing segmented group -->
+                                <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                                    <span style="font-size: 0.8rem; color: var(--text-muted);">מרווח:</span>
+                                    <div class="tp-seg-group" role="group" aria-label="מרווח שורות" title="מרווח שורות">
+                                        <button type="button" id="tp-density-compact" class="tp-seg-btn">צפוף</button>
+                                        <button type="button" id="tp-density-normal" class="tp-seg-btn active">רגיל</button>
+                                        <button type="button" id="tp-density-relaxed" class="tp-seg-btn">מרווח</button>
+                                    </div>
+                                </div>
                             </div>
 
-                            <!-- Full Width toggle button -->
-                            <button type="button" id="tp-width-toggle-btn" class="category-tab active" title="החלף בין תצוגת מסך מלאה לתצוגה ממורכזת" style="padding: 0.3rem 0.75rem; font-size: 0.82rem; display: inline-flex; align-items: center; gap: 0.35rem; color: var(--accent-gold); border-color: var(--border-gold); cursor: pointer; border-radius: var(--border-radius-sm);">
-                                <i class="fa-solid fa-arrows-left-right"></i> <span id="tp-width-toggle-text">מסך רחב מלא</span>
-                            </button>
+                            <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Verse numbers toggle -->
+                                <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer; user-select: none;">
+                                    <input type="checkbox" id="tp-show-verse-numbers" checked style="cursor: pointer;">
+                                    מספור פסוקים
+                                </label>
 
-                            <!-- Copy text button -->
-                            <button type="button" id="tp-copy-btn" class="category-tab" style="padding: 0.3rem 0.8rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.35rem; color: var(--accent-gold); border-color: var(--border-gold); cursor: pointer;">
-                                <i class="fa-solid fa-copy"></i> העתק מקרא ופשט
-                            </button>
+                                <!-- Font size adjustment -->
+                                <div style="display: flex; align-items: center; gap: 0.25rem; border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.15rem 0.4rem;">
+                                    <button type="button" id="tp-font-dec" title="הקטן גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 0.1rem 0.35rem;">א-</button>
+                                    <span id="tp-font-size-val" style="font-size: 0.75rem; color: var(--text-muted); border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0 0.3rem;">22</span>
+                                    <button type="button" id="tp-font-inc" title="הגדל גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 1.05rem; font-weight: bold; padding: 0.1rem 0.35rem;">א+</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <!-- Stats & Info Ribbon -->
-                    <div id="tp-stats-ribbon" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                    <div id="tp-stats-ribbon" class="tp-stats-ribbon tp-hide-in-focus" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                         <!-- Populated dynamically -->
                     </div>
 
@@ -1470,6 +1662,9 @@
     <script src="peshat_2sam.js"></script>
     <script src="peshat_1kgs.js"></script>
     <script src="peshat_2kgs.js"></script>
+    <script src="peshat_isa.js"></script>
+    <script src="peshat_jer.js"></script>
+    <script src="peshat_ezek.js"></script>
     <script src="peshat_treiasar.js"></script>
     <script src="data.js"></script>
     <script src="parser.js"></script>
