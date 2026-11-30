@@ -820,6 +820,11 @@ function initNavigation() {
             });
             
             State.activeView = targetId;
+            if (targetId && !targetId.startsWith('admin-')) {
+                try {
+                    localStorage.setItem('tanakh_active_view', targetId);
+                } catch (e) {}
+            }
 
             const mainContent = document.querySelector('.main-content');
             if (mainContent) {
@@ -3606,6 +3611,17 @@ window.addEventListener('DOMContentLoaded', () => {
     initLibraryView();
     initAdminModals(); // Initialize modal handlers for Admin
     initAdminVerseManagement(); // Initialize admin verse management selectors
+
+    // Restore last visited navigation tab
+    try {
+        const savedView = localStorage.getItem('tanakh_active_view');
+        if (savedView && savedView !== State.activeView && !savedView.startsWith('admin-')) {
+            const targetLink = document.querySelector(`.nav-link[data-target="${savedView}"]`);
+            if (targetLink && getComputedStyle(targetLink).display !== 'none') {
+                targetLink.click();
+            }
+        }
+    } catch (e) {}
     
     // Sync shared inputs and render initial histories
     syncSharedVerseAndRenderHistories(State.activeView);
@@ -8238,6 +8254,9 @@ function initTanakhPeshatView() {
     const chapterTagsBar = document.getElementById('tp-chapter-tags-bar');
     const tagsBrowserPanel = document.getElementById('tp-tags-browser-panel');
     const chapterSummaryCard = document.getElementById('tp-chapter-summary-card');
+    const startedBooksBtn = document.getElementById('tp-started-books-btn');
+    const startedBooksCount = document.getElementById('tp-started-books-count');
+    const startedBooksPopover = document.getElementById('tp-started-books-popover');
     const showVerseNumbersCheck = document.getElementById('tp-show-verse-numbers');
     const fontIncBtn = document.getElementById('tp-font-inc');
     const fontDecBtn = document.getElementById('tp-font-dec');
@@ -8327,8 +8346,59 @@ function initTanakhPeshatView() {
 
     loadDisplayPrefs();
 
-    // --- Chapter Read Tracking (localStorage) ---
+    // --- Chapter Read Tracking & Book History (localStorage) ---
     const STORAGE_KEY = 'tanakh_peshat_read_chapters';
+    const LAST_POS_KEY = 'tanakh_peshat_last_position';
+    const BOOK_HISTORY_KEY = 'tanakh_peshat_book_history';
+    let startedBooksPopoverOpen = false;
+
+    function loadBookHistory() {
+        try {
+            const raw = localStorage.getItem(BOOK_HISTORY_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveBookHistory(mapObj) {
+        try {
+            localStorage.setItem(BOOK_HISTORY_KEY, JSON.stringify(mapObj || {}));
+        } catch (e) {}
+    }
+
+    function recordBookVisit(book, chapter, skipUiRefresh) {
+        if (!book) return;
+        const chVal = chapter === 'all' ? 'all' : (parseInt(chapter, 10) || 1);
+        const now = Date.now();
+        try {
+            localStorage.setItem(LAST_POS_KEY, JSON.stringify({
+                book,
+                chapter: chVal,
+                updatedAt: now
+            }));
+        } catch (e) {}
+
+        const hist = loadBookHistory();
+        hist[book] = {
+            lastChapter: chVal,
+            visitedAt: now
+        };
+        saveBookHistory(hist);
+
+        if (!skipUiRefresh && typeof renderStartedBooksUI === 'function') {
+            renderStartedBooksUI();
+        }
+    }
+
+    function removeBookFromHistory(book) {
+        const hist = loadBookHistory();
+        if (hist[book]) {
+            delete hist[book];
+            saveBookHistory(hist);
+        }
+    }
 
     function getReadChaptersMap() {
         try {
@@ -8357,6 +8427,9 @@ function initTanakhPeshatView() {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
         } catch (e) {}
+        if (isRead) {
+            recordBookVisit(book, chapter, true);
+        }
     }
 
     function toggleChapterReadStatus(book, chapter) {
@@ -8777,6 +8850,7 @@ function initTanakhPeshatView() {
                 TpState.chapter = targetChap;
                 if (chapterSelect) chapterSelect.value = String(targetChap);
                 TpState.addingCustomTag = false;
+                recordBookVisit(targetBook, targetChap, true);
                 renderView();
                 if (chapterTagsBar) {
                     chapterTagsBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -8875,6 +8949,8 @@ function initTanakhPeshatView() {
                 const chap = parseInt(btn.getAttribute('data-chapter'), 10);
                 TpState.chapter = chap;
                 chapterSelect.value = chap.toString();
+                TpState.addingCustomTag = false;
+                recordBookVisit(TpState.book, chap, true);
                 renderView();
             });
         });
@@ -9073,6 +9149,220 @@ function initTanakhPeshatView() {
         }
     ];
 
+    const canonicalBooksMap = new Map();
+    let canonicalOrderIdx = 0;
+    bookGroups.forEach(grp => {
+        grp.books.forEach(b => {
+            canonicalBooksMap.set(b.heb, { ...b, order: canonicalOrderIdx++ });
+        });
+    });
+
+    // Restore last visited book & chapter from localStorage before populating selects
+    function loadLastPosition() {
+        try {
+            const raw = localStorage.getItem(LAST_POS_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return;
+            const bMeta = canonicalBooksMap.get(parsed.book);
+            if (!bMeta) return;
+            TpState.book = parsed.book;
+            const maxC = (State.tanakhVerses && State.tanakhVerses.length > 0)
+                ? getMaxChapter(parsed.book)
+                : bMeta.chapters;
+            if (parsed.chapter === 'all') {
+                TpState.chapter = 'all';
+            } else {
+                const cNum = parseInt(parsed.chapter, 10);
+                if (!isNaN(cNum) && cNum >= 1 && cNum <= maxC) {
+                    TpState.chapter = cNum;
+                } else {
+                    TpState.chapter = 1;
+                }
+            }
+        } catch (e) {}
+    }
+
+    loadLastPosition();
+
+    function getStartedBooksList() {
+        const hist = loadBookHistory();
+        const readMap = getReadChaptersMap();
+        const items = [];
+
+        canonicalBooksMap.forEach((bMeta, bookHeb) => {
+            const maxChap = (State.tanakhVerses && State.tanakhVerses.length > 0)
+                ? getMaxChapter(bookHeb)
+                : bMeta.chapters;
+            let readCount = 0;
+            let firstUnread = null;
+            for (let c = 1; c <= maxChap; c++) {
+                if (readMap[`${bookHeb}_${c}`]) {
+                    readCount++;
+                } else if (firstUnread === null) {
+                    firstUnread = c;
+                }
+            }
+            const hEntry = hist[bookHeb];
+            if (readCount === 0 && !hEntry) return;
+
+            let resumeChap = 1;
+            if (hEntry && hEntry.lastChapter === 'all') {
+                resumeChap = 'all';
+            } else if (hEntry && parseInt(hEntry.lastChapter, 10) >= 1 && parseInt(hEntry.lastChapter, 10) <= maxChap) {
+                resumeChap = parseInt(hEntry.lastChapter, 10);
+            } else if (firstUnread !== null) {
+                resumeChap = firstUnread;
+            }
+
+            items.push({
+                book: bookHeb,
+                resumeChapter: resumeChap,
+                readCount,
+                totalChapters: maxChap,
+                percent: maxChap > 0 ? Math.round((readCount / maxChap) * 100) : 0,
+                visitedAt: (hEntry && typeof hEntry.visitedAt === 'number') ? hEntry.visitedAt : 0,
+                order: bMeta.order
+            });
+        });
+
+        items.sort((a, b) => {
+            if (b.visitedAt !== a.visitedAt) return b.visitedAt - a.visitedAt;
+            return a.order - b.order;
+        });
+        return items;
+    }
+
+    function setStartedPopoverOpen(open) {
+        startedBooksPopoverOpen = Boolean(open);
+        if (startedBooksBtn) {
+            startedBooksBtn.classList.toggle('active', startedBooksPopoverOpen);
+            startedBooksBtn.setAttribute('aria-expanded', startedBooksPopoverOpen ? 'true' : 'false');
+        }
+        if (startedBooksPopover) {
+            startedBooksPopover.style.display = startedBooksPopoverOpen ? 'block' : 'none';
+            if (startedBooksPopoverOpen) {
+                startedBooksPopover.classList.remove('align-left');
+                const rect = startedBooksPopover.getBoundingClientRect();
+                if (rect.left < 8) {
+                    startedBooksPopover.classList.add('align-left');
+                }
+            }
+        }
+    }
+
+    function renderStartedBooksUI() {
+        const items = getStartedBooksList();
+        if (startedBooksCount) {
+            if (items.length > 0) {
+                startedBooksCount.textContent = String(items.length);
+                startedBooksCount.style.display = 'inline-flex';
+            } else {
+                startedBooksCount.style.display = 'none';
+            }
+        }
+        if (!startedBooksPopover) return;
+
+        if (items.length === 0) {
+            startedBooksPopover.innerHTML = `
+                <div class="tp-started-popover-header">
+                    <span><i class="fa-solid fa-clock-rotate-left" style="color: var(--accent-gold); margin-left: 0.3rem;"></i> ספרים שהתחלתי</span>
+                </div>
+                <div class="tp-started-empty">עדיין לא נפתחו ספרים או סומנו פרקים. ברגע שתיפתח ספר או תסמן פרק כנקרא, הוא יופיע כאן לגישה מהירה.</div>
+            `;
+            return;
+        }
+
+        let listHtml = '';
+        items.forEach(item => {
+            const isCurr = (item.book === TpState.book);
+            const resumeLabel = item.resumeChapter === 'all'
+                ? 'כל פרקי הספר'
+                : `פרק ${numberToHebrew(item.resumeChapter)}`;
+            const removeHtml = item.readCount === 0
+                ? `<button type="button" class="tp-started-remove-btn" data-started-remove="${tpEscapeHtml(item.book)}" title="הסר מרשימת הספרים הפתוחים" aria-label="הסר">×</button>`
+                : '';
+
+            listHtml += `
+                <div class="tp-started-book-row">
+                    <button type="button" class="tp-started-book-item${isCurr ? ' is-current' : ''}" data-started-book="${tpEscapeHtml(item.book)}" data-started-chap="${item.resumeChapter}">
+                        <div class="tp-started-book-top">
+                            <span class="tp-started-book-name">${tpEscapeHtml(item.book)}</span>
+                            ${isCurr ? '<span class="tp-started-current-badge">נוכחי</span>' : ''}
+                        </div>
+                        <div class="tp-started-book-sub">
+                            <span>המשך מ${resumeLabel}</span>
+                            <span>${item.readCount}/${item.totalChapters} פרקים (${item.percent}%)</span>
+                        </div>
+                        <div class="tp-started-mini-bar">
+                            <div class="tp-started-mini-fill" style="width: ${item.percent}%;"></div>
+                        </div>
+                    </button>
+                    ${removeHtml}
+                </div>
+            `;
+        });
+
+        startedBooksPopover.innerHTML = `
+            <div class="tp-started-popover-header">
+                <span><i class="fa-solid fa-clock-rotate-left" style="color: var(--accent-gold); margin-left: 0.3rem;"></i> פתיחה מהירה (${items.length})</span>
+            </div>
+            <div class="tp-started-books-list">${listHtml}</div>
+        `;
+
+        startedBooksPopover.querySelectorAll('[data-started-book]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetBook = btn.getAttribute('data-started-book');
+                const chapAttr = btn.getAttribute('data-started-chap');
+                const targetChap = chapAttr === 'all' ? 'all' : (parseInt(chapAttr, 10) || 1);
+                if (!targetBook) return;
+                TpState.book = targetBook;
+                TpState.chapter = targetChap;
+                TpState.searchQuery = '';
+                TpState.addingCustomTag = false;
+                if (searchInput) searchInput.value = '';
+                if (searchClearBtn) searchClearBtn.style.display = 'none';
+                if (bookSelect) bookSelect.value = targetBook;
+                updateChapterSelect();
+                if (chapterSelect) chapterSelect.value = String(targetChap);
+                recordBookVisit(targetBook, targetChap, true);
+                setStartedPopoverOpen(false);
+                renderView();
+            });
+        });
+
+        startedBooksPopover.querySelectorAll('[data-started-remove]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const bookToRemove = btn.getAttribute('data-started-remove');
+                removeBookFromHistory(bookToRemove);
+                renderStartedBooksUI();
+            });
+        });
+    }
+
+    if (startedBooksBtn) {
+        startedBooksBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!startedBooksPopoverOpen) renderStartedBooksUI();
+            setStartedPopoverOpen(!startedBooksPopoverOpen);
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (startedBooksPopoverOpen && startedBooksPopover && startedBooksBtn) {
+            if (!startedBooksPopover.contains(e.target) && !startedBooksBtn.contains(e.target)) {
+                setStartedPopoverOpen(false);
+            }
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && startedBooksPopoverOpen) {
+            setStartedPopoverOpen(false);
+        }
+    });
+
     bookSelect.innerHTML = '';
     bookGroups.forEach(grp => {
         const optgroup = document.createElement('optgroup');
@@ -9142,10 +9432,12 @@ function initTanakhPeshatView() {
     bookSelect.addEventListener('change', () => {
         TpState.book = bookSelect.value;
         TpState.chapter = 1; // Default to chapter 1
+        TpState.addingCustomTag = false;
         TpState.searchQuery = '';
         if (searchInput) searchInput.value = '';
         if (searchClearBtn) searchClearBtn.style.display = 'none';
         updateChapterSelect();
+        recordBookVisit(TpState.book, TpState.chapter, true);
         renderView();
     });
 
@@ -9153,6 +9445,8 @@ function initTanakhPeshatView() {
     chapterSelect.addEventListener('change', () => {
         const val = chapterSelect.value;
         TpState.chapter = val === 'all' ? 'all' : parseInt(val, 10);
+        TpState.addingCustomTag = false;
+        recordBookVisit(TpState.book, TpState.chapter, true);
         renderView();
     });
 
@@ -9167,7 +9461,9 @@ function initTanakhPeshatView() {
             } else {
                 TpState.chapter = maxChap;
             }
+            TpState.addingCustomTag = false;
             chapterSelect.value = TpState.chapter.toString();
+            recordBookVisit(TpState.book, TpState.chapter, true);
             renderView();
         });
     }
@@ -9182,7 +9478,9 @@ function initTanakhPeshatView() {
             } else {
                 TpState.chapter = 1;
             }
+            TpState.addingCustomTag = false;
             chapterSelect.value = TpState.chapter.toString();
+            recordBookVisit(TpState.book, TpState.chapter, true);
             renderView();
         });
     }
@@ -9445,66 +9743,28 @@ function initTanakhPeshatView() {
         return text.replace(regex, '<mark class="tp-highlight">$1</mark>');
     }
 
-    // Helper: Show verse detail panel
+    // Helper: Toggle visual highlight on clicked verse (no popup panel / no scroll jump)
     function showDetail(v, el) {
-        TpState.selectedVerse = v;
-        if (!detailPanel) return;
+        const isSame = TpState.selectedVerse &&
+            TpState.selectedVerse.bookHeb === v.bookHeb &&
+            TpState.selectedVerse.chapter === v.chapter &&
+            TpState.selectedVerse.verse === v.verse;
 
-        // Visual selection
         textContent.querySelectorAll('.tp-selected-sync').forEach(x => x.classList.remove('tp-selected-sync'));
+        if (detailPanel) detailPanel.style.display = 'none';
+
+        if (isSame) {
+            TpState.selectedVerse = null;
+            return;
+        }
+
+        TpState.selectedVerse = v;
         if (el) el.classList.add('tp-selected-sync');
 
         const vKey = `${v.chapter}_${v.verse}`;
         textContent.querySelectorAll(`[data-vkey="${vKey}"]`).forEach(node => {
             node.classList.add('tp-selected-sync');
         });
-
-        const vNum = numberToHebrew(v.verse);
-        const cNum = numberToHebrew(v.chapter);
-        let titleText = `ספר ${v.bookHeb} • פרק ${cNum} פסוק ${vNum}`;
-        if (v.parasha) {
-            titleText += ` (פרשת ${v.parasha}`;
-            if (v.aliyahName) titleText += `, ${v.aliyahName}`;
-            titleText += ')';
-        }
-        detailTitle.innerHTML = `<i class="fa-solid fa-book-open"></i> ${titleText}`;
-        detailMikra.textContent = v.originalText;
-
-        const peshat = getVersePeshat(v);
-        if (peshat && (TpState.showPeshat || TpState.showSimple)) {
-            const layers = parsePeshatLayers(peshat);
-            let html = '';
-            if (TpState.showPeshat && layers.literal) {
-                html += `<div style="${TpState.showSimple && layers.hasSimple ? 'margin-bottom: 0.6rem;' : ''}"><strong>ביאור הפשט:</strong> ${layers.literal}</div>`;
-            }
-            if (TpState.showSimple && layers.hasSimple) {
-                html += `
-                    <div class="tp-simple-expl" style="margin-top: 0.5rem; padding: 0.65rem 0.95rem; background: rgba(39, 174, 96, 0.08); border-right: 3.5px solid #27ae60; border-radius: 6px; line-height: 1.65;">
-                        <span class="tp-simple-tag" style="font-weight: 700; color: #27ae60; margin-left: 0.4rem;">💡 במילים פשוטות:</span>
-                        ${layers.simple}
-                    </div>
-                `;
-            }
-            if (html) {
-                detailPeshat.innerHTML = html;
-                detailPeshat.style.display = 'block';
-            } else {
-                detailPeshat.style.display = 'none';
-            }
-        } else {
-            detailPeshat.style.display = 'none';
-        }
-
-        const words = v.cleanText.trim().split(/\s+/).filter(Boolean).length;
-        const letters = v.cleanText.replace(/[^א-ת]/g, '').length;
-        detailMeta.innerHTML = `
-            <span><strong>גימטריה:</strong> ${v.gematria.toLocaleString()}</span>
-            <span><strong>מילים:</strong> ${words}</span>
-            <span><strong>אותיות:</strong> ${letters}</span>
-        `;
-
-        detailPanel.style.display = 'block';
-        detailPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     function parsePeshatLayers(rawPeshat) {
@@ -9892,6 +10152,7 @@ function initTanakhPeshatView() {
                     if (searchClearBtn) searchClearBtn.style.display = 'none';
                     bookSelect.value = targetBook;
                     updateChapterSelect();
+                    recordBookVisit(targetBook, 1, true);
                     renderView();
                 }
             });
@@ -9948,6 +10209,7 @@ function initTanakhPeshatView() {
                     TpState.chapter = chap;
                     if (chapterSelect) chapterSelect.value = String(chap);
                     TpState.addingCustomTag = false;
+                    recordBookVisit(TpState.book, chap, true);
                     renderView();
                 });
             });
@@ -9994,6 +10256,7 @@ function initTanakhPeshatView() {
 
         updateMarkReadBtn();
         updateTagsBrowserBtn();
+        renderStartedBooksUI();
         renderChapterPills();
         applyTypographyClasses();
 
@@ -10076,7 +10339,6 @@ function initTanakhPeshatView() {
                 const row = document.createElement('div');
                 row.className = `tp-aligned-row ${colsClass}`;
                 row.setAttribute('data-vkey', vKey);
-                row.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} • לחץ לפרטים`;
 
                 let rowHtml = `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
                 if (showP) {
@@ -10132,7 +10394,6 @@ function initTanakhPeshatView() {
                 const spanM = document.createElement('span');
                 spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
                 spanM.setAttribute('data-vkey', vKey);
-                spanM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} • לחץ לפרטים`;
                 spanM.innerHTML = `${vNumInline}${mikraText}`;
                 if (idx > 0) mikraCol.flow.appendChild(document.createTextNode(' '));
                 mikraCol.flow.appendChild(spanM);
@@ -10142,7 +10403,6 @@ function initTanakhPeshatView() {
                     spanP = document.createElement('span');
                     spanP.className = 'tp-cont-verse tp-cont-verse-peshat';
                     spanP.setAttribute('data-vkey', vKey);
-                    spanP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
                     spanP.innerHTML = `${vNumInline}${peshatText || '—'}`;
                     if (idx > 0) peshatCol.flow.appendChild(document.createTextNode(' '));
                     peshatCol.flow.appendChild(spanP);
@@ -10153,7 +10413,6 @@ function initTanakhPeshatView() {
                     spanS = document.createElement('span');
                     spanS.className = 'tp-cont-verse tp-cont-verse-simple';
                     spanS.setAttribute('data-vkey', vKey);
-                    spanS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
                     spanS.innerHTML = `${vNumInline}${simpleText || '—'}`;
                     if (idx > 0) simpleCol.flow.appendChild(document.createTextNode(' '));
                     simpleCol.flow.appendChild(spanS);
@@ -10222,7 +10481,6 @@ function initTanakhPeshatView() {
                 const divM = document.createElement('div');
                 divM.className = 'tp-split-verse-item';
                 divM.setAttribute('data-vkey', vKey);
-                divM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} • לחץ לפרטים`;
                 divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
                 if (chapterPrefix) {
                     const cDiv = document.createElement('div');
@@ -10236,7 +10494,6 @@ function initTanakhPeshatView() {
                     divP = document.createElement('div');
                     divP.className = 'tp-split-peshat-item';
                     divP.setAttribute('data-vkey', vKey);
-                    divP.title = `פשט ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
                     divP.innerHTML = `${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">אין ביאור זמין לפסוק זה</span>'}</div>`;
                     if (chapterPrefix) {
                         const cDivP = document.createElement('div');
@@ -10251,7 +10508,6 @@ function initTanakhPeshatView() {
                     divS = document.createElement('div');
                     divS.className = 'tp-split-simple-item';
                     divS.setAttribute('data-vkey', vKey);
-                    divS.title = `במילים פשוטות ${v.bookHeb} פרק ${cNum} פסוק ${vNum}`;
                     divS.innerHTML = `${vNumPrefix}<div style="flex: 1;">${simpleText || '<span style="color: var(--text-muted); font-style: italic; font-size: 0.88em;">—</span>'}</div>`;
                     if (chapterPrefix) {
                         const cDivS = document.createElement('div');
@@ -10384,6 +10640,7 @@ function initTanakhPeshatView() {
                     if (TpState.chapter < maxChap) {
                         TpState.chapter++;
                         chapterSelect.value = TpState.chapter.toString();
+                        recordBookVisit(TpState.book, TpState.chapter, true);
                         renderView();
                         const topBar = document.getElementById('tanakh-peshat-view');
                         if (topBar) topBar.scrollIntoView({ behavior: 'smooth', block: 'start' });

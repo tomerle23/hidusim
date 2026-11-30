@@ -1229,6 +1229,17 @@
                                 <button type="button" id="tp-mark-read-btn" class="tp-read-toggle-btn unread" title="סמן שלמדת/קראת פרק זה">
                                     <i class="fa-regular fa-circle-check"></i> <span>קראתי את הפרק</span>
                                 </button>
+                                <!-- Quick-open Started Books Popover -->
+                                <div class="tp-started-books-wrap tp-hide-in-focus">
+                                    <button type="button" id="tp-started-books-btn" class="tp-chip-btn tp-started-books-btn" aria-expanded="false" aria-haspopup="true" title="פתיחה מהירה של ספרים שהתחלת לקרוא">
+                                        <i class="fa-solid fa-clock-rotate-left"></i>
+                                        <span>ספרים שהתחלתי</span>
+                                        <span id="tp-started-books-count" class="tp-tags-count-badge" style="display: none;">0</span>
+                                    </button>
+                                    <div id="tp-started-books-popover" class="tp-started-books-popover" style="display: none;" role="dialog" aria-label="ספרים שהתחלתי">
+                                        <!-- Populated dynamically -->
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
