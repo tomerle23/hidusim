@@ -687,7 +687,7 @@
 
                     <!-- AI Action Bar & Collapsible Gemini API Settings -->
                     <div id="uva-ai-bar" style="display: flex; justify-content: center; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem;">
-                        <button type="button" id="uva-ai-generate-btn" style="background: linear-gradient(135deg, var(--accent-gold), #b8860b); color: #1a1a2e; border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.65rem 1.4rem; font-size: 1rem; font-weight: 800; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12); transition: transform 0.15s, box-shadow 0.15s;">
+                        <button type="button" id="uva-ai-generate-btn" style="background: linear-gradient(135deg, var(--accent-gold), var(--accent-gold-strong)); color: var(--on-accent); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.65rem 1.4rem; font-size: 1rem; font-weight: 800; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12); transition: transform 0.15s, box-shadow 0.15s;">
                             <i class="fa-solid fa-wand-magic-sparkles"></i> כתוב חידוש ב־AI
                         </button>
                         <button type="button" id="uva-ai-settings-btn" style="background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.6rem 1rem; font-size: 0.9rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer;">
@@ -727,7 +727,7 @@
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                <button type="button" id="uva-ai-save-key-btn" style="background: var(--accent-gold); color: #1a1a2e; border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.45rem 1rem; font-size: 0.88rem; font-weight: 700; cursor: pointer;">שמור מפתח</button>
+                                <button type="button" id="uva-ai-save-key-btn" style="background: var(--accent-gold); color: var(--on-accent); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.45rem 1rem; font-size: 0.88rem; font-weight: 700; cursor: pointer;">שמור מפתח</button>
                                 <button type="button" id="uva-ai-clear-key-btn" style="background: var(--bg-primary); color: #c92a2a; border: 1px solid #ff8787; border-radius: var(--border-radius-sm); padding: 0.45rem 0.9rem; font-size: 0.88rem; font-weight: 600; cursor: pointer;">מחק מפתח</button>
                             </div>
                             <div style="font-size: 0.8rem; color: var(--text-muted);">
@@ -756,7 +756,7 @@
                                     <button type="button" id="uva-ai-copy-btn" style="background: var(--bg-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.3rem 0.7rem; font-size: 0.82rem; font-weight: 600; color: var(--accent-gold); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
                                         <i class="fa-solid fa-copy"></i> העתק חידוש
                                     </button>
-                                    <button type="button" id="uva-ai-to-scribe-btn" style="background: var(--accent-gold); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.3rem 0.8rem; font-size: 0.82rem; font-weight: 700; color: #1a1a2e; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                                    <button type="button" id="uva-ai-to-scribe-btn" style="background: var(--accent-gold); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.3rem 0.8rem; font-size: 0.82rem; font-weight: 700; color: var(--on-accent); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
                                         <i class="fa-solid fa-feather"></i> העבר לשולחן הכתיבה
                                     </button>
                                     <button type="button" id="uva-ai-close-btn" style="background: transparent; border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); padding: 0.3rem 0.65rem; font-size: 0.82rem; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
@@ -788,7 +788,7 @@
                                 <!-- Word pills -->
                                 <div style="margin-bottom: 1rem;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
-                                        <div style="font-size: 0.85rem; color: var(--text-muted);">ערך פר מילה <span style="background:var(--accent-gold);color:#1a1a2e;border-radius:4px;padding:0.05rem 0.3rem;font-size:0.75rem;font-weight:bold;">✦</span> = ספרות הערך הכולל</div>
+                                        <div style="font-size: 0.85rem; color: var(--text-muted);">ערך פר מילה <span style="background:var(--accent-gold);color:var(--on-accent);border-radius:4px;padding:0.05rem 0.3rem;font-size:0.75rem;font-weight:bold;">✦</span> = ספרות הערך הכולל</div>
                                         <button type="button" id="uva-gem-copy-marked-btn" style="background: var(--bg-primary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-sm); padding: 0.2rem 0.55rem; font-size: 0.78rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent-gold); cursor: pointer; transition: all 0.2s;">
                                             <i class="fa-solid fa-copy"></i> העתק
                                         </button>
@@ -983,7 +983,7 @@
                         <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center;">
                             <!-- Scope toggle (Single Parasha vs All Parashot cross-section) -->
                             <div style="display: flex; background: var(--bg-card); border-radius: 20px; padding: 2px; border: 1px solid var(--border-gold);">
-                                <button type="button" id="pv-scope-single" class="pv-toggle-btn active" style="padding: 0.25rem 0.75rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: #1a1a2e; font-weight: bold;">
+                                <button type="button" id="pv-scope-single" class="pv-toggle-btn active" style="padding: 0.25rem 0.75rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: var(--accent-gold); color: var(--on-accent); font-weight: bold;">
                                     <i class="fa-solid fa-scroll"></i> פרשה בודדת
                                 </button>
                                 <button type="button" id="pv-scope-all" class="pv-toggle-btn" style="padding: 0.25rem 0.75rem; font-size: 0.85rem; border-radius: 18px; border: none; cursor: pointer; background: transparent; color: var(--text-muted);">
@@ -1281,6 +1281,12 @@
                             </div>
 
                             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Chapter Tags & Cross-Tanakh Filter toggle -->
+                                <button type="button" id="tp-tags-browser-btn" class="tp-chip-btn" aria-pressed="false" title="דפדוף וסינון פרקים לפי תגיות תוכן וסוגה בכל התנ״ך">
+                                    <i class="fa-solid fa-tags"></i> <span>דפדוף לפי תגיות</span>
+                                    <span id="tp-tags-active-count" class="tp-tags-count-badge" style="display: none;">0</span>
+                                </button>
+
                                 <!-- Focus / Clean Reader Mode toggle -->
                                 <button type="button" id="tp-focus-btn" class="tp-chip-btn" aria-pressed="false" title="מצב קריאה נקי — מסתיר כותרות וממקסם את הטורים">
                                     <i class="fa-solid fa-expand"></i> <span id="tp-focus-text">קריאה נקייה</span>
@@ -1355,7 +1361,27 @@
                     </div>
 
                     <!-- Stats & Info Ribbon -->
-                    <div id="tp-stats-ribbon" class="tp-stats-ribbon tp-hide-in-focus" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                    <div id="tp-stats-ribbon" class="tp-stats-ribbon tp-hide-in-focus" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <!-- Chapter Tags Bar (Current chapter genres, topics & personal custom tags) -->
+                    <div id="tp-chapter-tags-bar" class="tp-chapter-tags-bar tp-hide-in-focus">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <!-- Multi-Tag Browser & Cross-Tanakh Filter Panel -->
+                    <div id="tp-tags-browser-panel" class="tp-tags-browser-panel tp-hide-in-focus" style="display: none;">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <!-- Chapter Short-Paragraph Summary Card -->
+                    <div id="tp-chapter-summary-card" class="tp-chapter-summary-card tp-hide-in-focus">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <!-- Approximate Historical Timeline Panel (Per Book + Overall Tanakh) -->
+                    <div id="tp-timeline-panel" class="tp-timeline-card tp-hide-in-focus">
                         <!-- Populated dynamically -->
                     </div>
 
@@ -1666,6 +1692,9 @@
     <script src="peshat_jer.js"></script>
     <script src="peshat_ezek.js"></script>
     <script src="peshat_treiasar.js"></script>
+    <script src="tanakh_timeline_data.js"></script>
+    <script src="tanakh_chapter_tags.js"></script>
+    <script src="tanakh_chapter_summaries.js"></script>
     <script src="data.js"></script>
     <script src="parser.js"></script>
     <script src="app.js"></script>

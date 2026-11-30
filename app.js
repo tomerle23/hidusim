@@ -2046,7 +2046,7 @@ function initGematriaCalculator() {
                 }
 
                 const highlightBadge = isDigitSubset
-                    ? ` <span style="font-size:0.75rem; background: var(--accent-gold); color: #1a1a2e; border-radius: 4px; padding: 0.05rem 0.3rem; font-weight: bold; vertical-align: middle;">✦</span>`
+                    ? ` <span style="font-size:0.75rem; background: var(--accent-gold); color: var(--on-accent); border-radius: 4px; padding: 0.05rem 0.3rem; font-weight: bold; vertical-align: middle;">✦</span>`
                     : '';
                 span.innerHTML = `${word} = ${scoreWord}${highlightBadge} <span style="color: var(--accent-gold); font-weight: bold;">(${matchCount})</span>`;
 
@@ -5387,7 +5387,7 @@ function initUnifiedAnalysis() {
                     } else {
                         span.style.background = 'var(--bg-secondary)';
                     }
-                    const badge = isDigitSubset ? ' <span style="font-size:0.75rem; background: var(--accent-gold); color: #1a1a2e; border-radius: 4px; padding: 0.05rem 0.3rem; font-weight: bold; vertical-align: middle;">✦</span>' : '';
+                    const badge = isDigitSubset ? ' <span style="font-size:0.75rem; background: var(--accent-gold); color: var(--on-accent); border-radius: 4px; padding: 0.05rem 0.3rem; font-weight: bold; vertical-align: middle;">✦</span>' : '';
                     span.innerHTML = `${word} = ${scoreWord}${badge} <span style="color:var(--accent-gold); font-weight:bold;">(${matchCount})</span>`;
                     
                     span.addEventListener('click', () => {
@@ -7016,11 +7016,11 @@ function initParashotView() {
             const isSingle = PvState.scope === 'single';
             scopeSingleBtn.classList.toggle('active', isSingle);
             scopeSingleBtn.style.background = isSingle ? 'var(--accent-gold)' : 'transparent';
-            scopeSingleBtn.style.color = isSingle ? '#1a1a2e' : 'var(--text-muted)';
+            scopeSingleBtn.style.color = isSingle ? 'var(--on-accent)' : 'var(--text-muted)';
             scopeSingleBtn.style.fontWeight = isSingle ? 'bold' : 'normal';
             scopeAllBtn.classList.toggle('active', !isSingle);
             scopeAllBtn.style.background = !isSingle ? 'var(--accent-gold)' : 'transparent';
-            scopeAllBtn.style.color = !isSingle ? '#1a1a2e' : 'var(--text-muted)';
+            scopeAllBtn.style.color = !isSingle ? 'var(--on-accent)' : 'var(--text-muted)';
             scopeAllBtn.style.fontWeight = !isSingle ? 'bold' : 'normal';
         }
 
@@ -8233,6 +8233,11 @@ function initTanakhPeshatView() {
     const densityRelaxedBtn = document.getElementById('tp-density-relaxed');
     const focusBtn = document.getElementById('tp-focus-btn');
     const focusText = document.getElementById('tp-focus-text');
+    const tagsBrowserBtn = document.getElementById('tp-tags-browser-btn');
+    const tagsActiveCountBadge = document.getElementById('tp-tags-active-count');
+    const chapterTagsBar = document.getElementById('tp-chapter-tags-bar');
+    const tagsBrowserPanel = document.getElementById('tp-tags-browser-panel');
+    const chapterSummaryCard = document.getElementById('tp-chapter-summary-card');
     const showVerseNumbersCheck = document.getElementById('tp-show-verse-numbers');
     const fontIncBtn = document.getElementById('tp-font-inc');
     const fontDecBtn = document.getElementById('tp-font-dec');
@@ -8241,6 +8246,7 @@ function initTanakhPeshatView() {
     const widthToggleText = document.getElementById('tp-width-toggle-text');
     const copyBtn = document.getElementById('tp-copy-btn');
     const statsRibbon = document.getElementById('tp-stats-ribbon');
+    const timelinePanel = document.getElementById('tp-timeline-panel');
     const textContent = document.getElementById('tp-text-content');
     const detailPanel = document.getElementById('tp-verse-detail-panel');
     const detailTitle = document.getElementById('tp-verse-detail-title');
@@ -8267,8 +8273,14 @@ function initTanakhPeshatView() {
         justified: false,
         density: 'normal', // 'compact' | 'normal' | 'relaxed'
         focusMode: false,
+        timelineCollapsed: false,
+        summaryCollapsed: false,
         searchQuery: '',
-        selectedVerse: null
+        selectedVerse: null,
+        selectedTags: [],
+        tagsScope: 'all', // 'book' | 'all'
+        tagsBrowserOpen: false,
+        addingCustomTag: false
     };
 
     function loadDisplayPrefs() {
@@ -8288,6 +8300,8 @@ function initTanakhPeshatView() {
                 if (['serif', 'clean'].includes(saved.fontStyle)) TpState.fontStyle = saved.fontStyle;
                 if (typeof saved.justified === 'boolean') TpState.justified = saved.justified;
                 if (['compact', 'normal', 'relaxed'].includes(saved.density)) TpState.density = saved.density;
+                if (typeof saved.timelineCollapsed === 'boolean') TpState.timelineCollapsed = saved.timelineCollapsed;
+                if (typeof saved.summaryCollapsed === 'boolean') TpState.summaryCollapsed = saved.summaryCollapsed;
             }
         } catch (e) {}
     }
@@ -8304,7 +8318,9 @@ function initTanakhPeshatView() {
                 isBold: TpState.isBold,
                 fontStyle: TpState.fontStyle,
                 justified: TpState.justified,
-                density: TpState.density
+                density: TpState.density,
+                timelineCollapsed: TpState.timelineCollapsed,
+                summaryCollapsed: TpState.summaryCollapsed
             }));
         } catch (e) {}
     }
@@ -8388,6 +8404,387 @@ function initTanakhPeshatView() {
         }
     }
 
+    function tpEscapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    let _tpChapterSnippetCache = null;
+    function getChapterOpeningSnippet(bookHeb, chap) {
+        if (!_tpChapterSnippetCache && Array.isArray(State.tanakhVerses) && State.tanakhVerses.length > 0) {
+            _tpChapterSnippetCache = {};
+            for (let i = 0; i < State.tanakhVerses.length; i++) {
+                const v = State.tanakhVerses[i];
+                const key = `${v.bookHeb}|${v.chapter}`;
+                if (!_tpChapterSnippetCache[key] && v.verse === 1) {
+                    const raw = String(v.noNikud || v.nikud || '').trim();
+                    const words = raw.split(/\s+/).slice(0, 8);
+                    _tpChapterSnippetCache[key] = words.join(' ') + (raw.split(/\s+/).length > 8 ? '…' : '');
+                }
+            }
+        }
+        return (_tpChapterSnippetCache && _tpChapterSnippetCache[`${bookHeb}|${chap}`]) || '';
+    }
+
+    function chapterMatchesSelectedTags(bookHeb, chap, selectedTags) {
+        if (!Array.isArray(selectedTags) || selectedTags.length === 0) return true;
+        if (typeof window.getChapterAllTags !== 'function') return true;
+        const info = window.getChapterAllTags(bookHeb, chap);
+        return selectedTags.every(tag => info.all.includes(tag));
+    }
+
+    function updateTagsBrowserBtn() {
+        if (!tagsBrowserBtn) return;
+        const activeCount = Array.isArray(TpState.selectedTags) ? TpState.selectedTags.length : 0;
+        const isActive = Boolean(TpState.tagsBrowserOpen || activeCount > 0);
+        tagsBrowserBtn.classList.toggle('active', isActive);
+        tagsBrowserBtn.setAttribute('aria-pressed', TpState.tagsBrowserOpen ? 'true' : 'false');
+        if (tagsActiveCountBadge) {
+            if (activeCount > 0) {
+                tagsActiveCountBadge.textContent = String(activeCount);
+                tagsActiveCountBadge.style.display = 'inline-flex';
+            } else {
+                tagsActiveCountBadge.style.display = 'none';
+            }
+        }
+    }
+
+    function activateTagFilterFromPill(tagText) {
+        const clean = String(tagText || '').trim();
+        if (!clean) return;
+        const idx = TpState.selectedTags.indexOf(clean);
+        if (idx === -1) {
+            TpState.selectedTags.push(clean);
+            TpState.tagsBrowserOpen = true;
+        } else if (!TpState.tagsBrowserOpen) {
+            TpState.tagsBrowserOpen = true;
+        } else {
+            TpState.selectedTags.splice(idx, 1);
+        }
+        updateTagsBrowserBtn();
+        if (tagsBrowserPanel) {
+            tagsBrowserPanel.style.display = TpState.tagsBrowserOpen ? 'block' : 'none';
+        }
+        renderChapterPills();
+        renderChapterTagsBar();
+        if (TpState.tagsBrowserOpen) renderTagsBrowserPanel();
+    }
+
+    function renderChapterTagsBar() {
+        if (!chapterTagsBar) return;
+        if (typeof window.getChapterAllTags !== 'function') {
+            chapterTagsBar.style.display = 'none';
+            return;
+        }
+        chapterTagsBar.style.display = 'flex';
+
+        if (TpState.chapter === 'all') {
+            const maxChap = getMaxChapter(TpState.book);
+            const gCounts = {};
+            const tCounts = {};
+            for (let c = 1; c <= maxChap; c++) {
+                const info = window.getChapterAllTags(TpState.book, c);
+                info.genres.forEach(g => { gCounts[g] = (gCounts[g] || 0) + 1; });
+                info.topics.forEach(t => { tCounts[t] = (tCounts[t] || 0) + 1; });
+            }
+            const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+            const topTopics = Object.entries(tCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]);
+
+            let html = `<span class="tp-chapter-tags-label"><i class="fa-solid fa-tags" style="color: var(--accent-gold);"></i> תגיות מרכזיות בספר ${tpEscapeHtml(TpState.book)}:</span><div class="tp-chapter-tags-list">`;
+            topGenres.forEach(tag => {
+                const sel = TpState.selectedTags.includes(tag) ? ' is-selected' : '';
+                html += `<button type="button" class="tp-tag-pill is-genre${sel}" data-tp-tag="${tpEscapeHtml(tag)}" title="סוגה — לחץ לסינון ודפדוף לפי תגית זו">${tpEscapeHtml(tag)}</button>`;
+            });
+            topTopics.forEach(tag => {
+                const sel = TpState.selectedTags.includes(tag) ? ' is-selected' : '';
+                html += `<button type="button" class="tp-tag-pill is-topic${sel}" data-tp-tag="${tpEscapeHtml(tag)}" title="נושא — לחץ לסינון ודפדוף לפי תגית זו">${tpEscapeHtml(tag)}</button>`;
+            });
+            html += `<span style="font-size: 0.78rem; color: var(--text-muted); margin-right: 0.25rem;">(בחר פרק ספציפי להוספת תגית אישית)</span></div>`;
+            chapterTagsBar.innerHTML = html;
+        } else {
+            const chapNum = Number(TpState.chapter);
+            const info = window.getChapterAllTags(TpState.book, chapNum);
+            const cHeb = numberToHebrew(chapNum);
+
+            let html = `<span class="tp-chapter-tags-label"><i class="fa-solid fa-tags" style="color: var(--accent-gold);"></i> תגיות פרק ${cHeb}:</span><div class="tp-chapter-tags-list">`;
+
+            info.genres.forEach(tag => {
+                const sel = TpState.selectedTags.includes(tag) ? ' is-selected' : '';
+                html += `<button type="button" class="tp-tag-pill is-genre${sel}" data-tp-tag="${tpEscapeHtml(tag)}" title="סוגה — לחץ למציאת פרקים נוספים בתגית זו">${tpEscapeHtml(tag)}</button>`;
+            });
+
+            info.topics.forEach(tag => {
+                const sel = TpState.selectedTags.includes(tag) ? ' is-selected' : '';
+                html += `<button type="button" class="tp-tag-pill is-topic${sel}" data-tp-tag="${tpEscapeHtml(tag)}" title="נושא — לחץ למציאת פרקים נוספים בתגית זו">${tpEscapeHtml(tag)}</button>`;
+            });
+
+            info.custom.forEach(tag => {
+                const sel = TpState.selectedTags.includes(tag) ? ' is-selected' : '';
+                html += `<span class="tp-tag-pill is-custom${sel}" data-tp-tag="${tpEscapeHtml(tag)}" role="button" tabindex="0" title="תגית אישית — לחץ לסינון">
+                    <span>${tpEscapeHtml(tag)}</span>
+                    <button type="button" class="tp-tag-remove-btn" data-tp-remove-tag="${tpEscapeHtml(tag)}" title="הסר תגית אישית" aria-label="הסר תגית">×</button>
+                </span>`;
+            });
+
+            if (TpState.addingCustomTag) {
+                html += `
+                    <form id="tp-tag-inline-form" class="tp-tag-inline-form">
+                        <input type="text" id="tp-tag-inline-input" class="tp-tag-inline-input" placeholder="שם תגית אישית..." maxlength="36" autocomplete="off">
+                        <button type="submit" class="tp-chip-btn active" style="padding: 0.25rem 0.65rem; font-size: 0.78rem;">הוסף</button>
+                        <button type="button" id="tp-tag-inline-cancel" class="tp-chip-btn" style="padding: 0.25rem 0.55rem; font-size: 0.78rem;">ביטול</button>
+                    </form>
+                `;
+            } else {
+                html += `<button type="button" id="tp-tag-add-btn" class="tp-tag-add-btn" title="הוסף תגית אישית לפרק זה (נשמרת בדפדפן)"><i class="fa-solid fa-plus"></i> תגית אישית</button>`;
+            }
+
+            html += `</div>`;
+            chapterTagsBar.innerHTML = html;
+
+            const addBtn = chapterTagsBar.querySelector('#tp-tag-add-btn');
+            if (addBtn) {
+                addBtn.addEventListener('click', () => {
+                    TpState.addingCustomTag = true;
+                    renderChapterTagsBar();
+                    const inp = document.getElementById('tp-tag-inline-input');
+                    if (inp) inp.focus();
+                });
+            }
+
+            const inlineForm = chapterTagsBar.querySelector('#tp-tag-inline-form');
+            if (inlineForm) {
+                inlineForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const inp = document.getElementById('tp-tag-inline-input');
+                    const val = inp ? inp.value.trim() : '';
+                    if (val && typeof window.addChapterCustomTag === 'function') {
+                        window.addChapterCustomTag(TpState.book, chapNum, val);
+                    }
+                    TpState.addingCustomTag = false;
+                    renderChapterTagsBar();
+                    renderChapterPills();
+                    if (TpState.tagsBrowserOpen) renderTagsBrowserPanel();
+                });
+            }
+
+            const cancelBtn = chapterTagsBar.querySelector('#tp-tag-inline-cancel');
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', () => {
+                    TpState.addingCustomTag = false;
+                    renderChapterTagsBar();
+                });
+            }
+
+            chapterTagsBar.querySelectorAll('.tp-tag-remove-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const tagToRemove = btn.getAttribute('data-tp-remove-tag');
+                    if (tagToRemove && typeof window.removeChapterCustomTag === 'function') {
+                        window.removeChapterCustomTag(TpState.book, chapNum, tagToRemove);
+                        const selIdx = TpState.selectedTags.indexOf(tagToRemove);
+                        if (selIdx !== -1 && typeof window.getAllUsedCustomTags === 'function' && !window.getAllUsedCustomTags().includes(tagToRemove)) {
+                            TpState.selectedTags.splice(selIdx, 1);
+                            updateTagsBrowserBtn();
+                        }
+                        renderChapterTagsBar();
+                        renderChapterPills();
+                        if (TpState.tagsBrowserOpen) renderTagsBrowserPanel();
+                    }
+                });
+            });
+        }
+
+        chapterTagsBar.querySelectorAll('[data-tp-tag]').forEach(el => {
+            el.addEventListener('click', (e) => {
+                if (e.target.closest('.tp-tag-remove-btn')) return;
+                activateTagFilterFromPill(el.getAttribute('data-tp-tag'));
+            });
+        });
+    }
+
+    function getScopedBookChaptersList() {
+        const list = [];
+        if (TpState.tagsScope === 'book') {
+            const maxChap = getMaxChapter(TpState.book);
+            for (let c = 1; c <= maxChap; c++) {
+                list.push({ bookHeb: TpState.book, chapter: c });
+            }
+            return list;
+        }
+        bookGroups.forEach(grp => {
+            grp.books.forEach(b => {
+                const maxC = b.chapters || getMaxChapter(b.heb);
+                for (let c = 1; c <= maxC; c++) {
+                    list.push({ bookHeb: b.heb, chapter: c });
+                }
+            });
+        });
+        return list;
+    }
+
+    function renderTagsBrowserPanel() {
+        if (!tagsBrowserPanel) return;
+        tagsBrowserPanel.style.display = TpState.tagsBrowserOpen ? 'block' : 'none';
+        if (!TpState.tagsBrowserOpen || typeof window.TanakhTagDefinitions === 'undefined') return;
+
+        const scopedChapters = getScopedBookChaptersList();
+        const tagCounts = {};
+        scopedChapters.forEach(item => {
+            const info = window.getChapterAllTags(item.bookHeb, item.chapter);
+            info.all.forEach(t => {
+                tagCounts[t] = (tagCounts[t] || 0) + 1;
+            });
+        });
+
+        const genres = window.TanakhTagDefinitions.genres || [];
+        const topics = window.TanakhTagDefinitions.topics || [];
+        const customTags = typeof window.getAllUsedCustomTags === 'function' ? window.getAllUsedCustomTags() : [];
+
+        const renderTagGroup = (title, tagsList, kindClass) => {
+            if (!tagsList || tagsList.length === 0) return '';
+            const pills = tagsList.map(tag => {
+                const sel = TpState.selectedTags.includes(tag);
+                const cnt = tagCounts[tag] || 0;
+                return `<button type="button" class="tp-tag-pill ${kindClass}${sel ? ' is-selected' : ''}" data-browser-tag="${tpEscapeHtml(tag)}">
+                    <span>${tpEscapeHtml(tag)}</span>
+                    <span class="tp-tag-count-mini">(${cnt})</span>
+                </button>`;
+            }).join('');
+            return `<div class="tp-tags-group"><div class="tp-tags-group-title">${title}</div><div class="tp-tags-cloud">${pills}</div></div>`;
+        };
+
+        const matchingChapters = TpState.selectedTags.length > 0
+            ? scopedChapters.filter(item => chapterMatchesSelectedTags(item.bookHeb, item.chapter, TpState.selectedTags))
+            : [];
+
+        let resultsHtml = '';
+        if (TpState.selectedTags.length === 0) {
+            resultsHtml = `
+                <div class="tp-tag-results-header">
+                    <span><i class="fa-regular fa-hand-pointer" style="color: var(--accent-gold); margin-left: 0.3rem;"></i> בחר תגית אחת או יותר כדי לסנן פרקים (שילוב תגיות מסנן לפי חיתוך מדויק של כל התגיות שנבחרו)</span>
+                </div>
+            `;
+        } else {
+            const maxDisplay = 120;
+            const shown = matchingChapters.slice(0, maxDisplay);
+            const scopeName = TpState.tagsScope === 'book' ? `בספר ${TpState.book}` : 'בכל התנ״ך';
+            resultsHtml = `
+                <div class="tp-tag-results-header">
+                    <span>נמצאו ${matchingChapters.length} פרקים ${tpEscapeHtml(scopeName)} התואמים ל-${TpState.selectedTags.length} תגיות${matchingChapters.length > maxDisplay ? ` (מוצגים ${maxDisplay} הראשונים)` : ''}:</span>
+                </div>
+            `;
+            if (matchingChapters.length === 0) {
+                resultsHtml += `<div style="padding: 0.75rem 0; font-size: 0.85rem; color: var(--text-muted);">לא נמצאו פרקים המשלבים את כל התגיות שנבחרו יחד בטווח זה. נסה להסיר תגית או לעבור ל"כל התנ״ך".</div>`;
+            } else {
+                resultsHtml += `<div class="tp-tag-results-list">`;
+                shown.forEach(item => {
+                    const info = window.getChapterAllTags(item.bookHeb, item.chapter);
+                    const cHeb = numberToHebrew(item.chapter);
+                    const isCurr = (item.bookHeb === TpState.book && Number(TpState.chapter) === item.chapter);
+                    const sumText = (typeof window.getChapterSummary === 'function' ? window.getChapterSummary(item.bookHeb, item.chapter) : '');
+                    const snippet = sumText || getChapterOpeningSnippet(item.bookHeb, item.chapter);
+                    const previewTags = info.all.slice(0, 4).map(t => `<span class="tp-tag-result-mini">${tpEscapeHtml(t)}</span>`).join('');
+                    resultsHtml += `
+                        <button type="button" class="tp-tag-result-card${isCurr ? ' is-current' : ''}" data-jump-book="${tpEscapeHtml(item.bookHeb)}" data-jump-chap="${item.chapter}">
+                            <div class="tp-tag-result-head">
+                                <span>${tpEscapeHtml(item.bookHeb)} פרק ${cHeb}</span>
+                                <i class="fa-solid fa-arrow-left" style="font-size: 0.75rem; color: var(--accent-gold);"></i>
+                            </div>
+                            ${snippet ? `<div class="tp-tag-result-snippet">${tpEscapeHtml(snippet)}</div>` : ''}
+                            <div class="tp-tag-result-tags">${previewTags}</div>
+                        </button>
+                    `;
+                });
+                resultsHtml += `</div>`;
+            }
+        }
+
+        tagsBrowserPanel.innerHTML = `
+            <div class="tp-tags-browser-header">
+                <div class="tp-tags-browser-title">
+                    <i class="fa-solid fa-tags" style="color: var(--accent-gold);"></i>
+                    <span>דפדוף וסינון פרקים לפי תגיות</span>
+                </div>
+                <div class="tp-tags-browser-controls">
+                    <div class="tp-tags-scope-toggle" role="group" aria-label="טווח סינון תגיות">
+                        <button type="button" class="tp-tags-scope-btn${TpState.tagsScope === 'all' ? ' active' : ''}" data-tags-scope="all">כל התנ״ך</button>
+                        <button type="button" class="tp-tags-scope-btn${TpState.tagsScope === 'book' ? ' active' : ''}" data-tags-scope="book">הספר הנוכחי (${tpEscapeHtml(TpState.book)})</button>
+                    </div>
+                    ${TpState.selectedTags.length > 0 ? `<button type="button" id="tp-tags-clear-all-btn" class="tp-chip-btn" style="padding: 0.25rem 0.65rem; font-size: 0.8rem;"><i class="fa-solid fa-eraser"></i> נקה סינון (${TpState.selectedTags.length})</button>` : ''}
+                    <button type="button" id="tp-tags-close-btn" class="tp-chip-btn" style="padding: 0.25rem 0.65rem; font-size: 0.8rem;"><i class="fa-solid fa-xmark"></i> סגור</button>
+                </div>
+            </div>
+            ${renderTagGroup('סוגה ואופי הפרק', genres, 'is-genre')}
+            ${renderTagGroup('נושא מרכזי', topics, 'is-topic')}
+            ${renderTagGroup('תגיות אישיות', customTags, 'is-custom')}
+            ${resultsHtml}
+        `;
+
+        tagsBrowserPanel.querySelectorAll('[data-tags-scope]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const nextScope = btn.getAttribute('data-tags-scope');
+                if (nextScope === 'all' || nextScope === 'book') {
+                    TpState.tagsScope = nextScope;
+                    renderTagsBrowserPanel();
+                }
+            });
+        });
+
+        const clearAllBtn = tagsBrowserPanel.querySelector('#tp-tags-clear-all-btn');
+        if (clearAllBtn) {
+            clearAllBtn.addEventListener('click', () => {
+                TpState.selectedTags = [];
+                updateTagsBrowserBtn();
+                renderChapterPills();
+                renderChapterTagsBar();
+                renderTagsBrowserPanel();
+            });
+        }
+
+        const closeBtn = tagsBrowserPanel.querySelector('#tp-tags-close-btn');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                TpState.tagsBrowserOpen = false;
+                updateTagsBrowserBtn();
+                tagsBrowserPanel.style.display = 'none';
+            });
+        }
+
+        tagsBrowserPanel.querySelectorAll('[data-browser-tag]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tag = btn.getAttribute('data-browser-tag');
+                const idx = TpState.selectedTags.indexOf(tag);
+                if (idx === -1) TpState.selectedTags.push(tag);
+                else TpState.selectedTags.splice(idx, 1);
+                updateTagsBrowserBtn();
+                renderChapterPills();
+                renderChapterTagsBar();
+                renderTagsBrowserPanel();
+            });
+        });
+
+        tagsBrowserPanel.querySelectorAll('[data-jump-book]').forEach(card => {
+            card.addEventListener('click', () => {
+                const targetBook = card.getAttribute('data-jump-book');
+                const targetChap = parseInt(card.getAttribute('data-jump-chap'), 10);
+                if (!targetBook || isNaN(targetChap)) return;
+                TpState.book = targetBook;
+                if (bookSelect) bookSelect.value = targetBook;
+                updateChapterSelect();
+                TpState.chapter = targetChap;
+                if (chapterSelect) chapterSelect.value = String(targetChap);
+                TpState.addingCustomTag = false;
+                renderView();
+                if (chapterTagsBar) {
+                    chapterTagsBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            });
+        });
+    }
+
     function renderChapterPills() {
         if (!chapterPillsBox) return;
         const maxChap = getMaxChapter(TpState.book);
@@ -8411,8 +8808,11 @@ function initTanakhPeshatView() {
                     </button>
                 </div>
             </div>
-            <div class="tp-chapter-pills-list">
         `;
+
+        let filteredMatchedCount = 0;
+        const hasTagFilter = Array.isArray(TpState.selectedTags) && TpState.selectedTags.length > 0;
+        let pillsItemsHtml = '';
 
         for (let c = 1; c <= maxChap; c++) {
             const read = isChapterRead(TpState.book, c);
@@ -8421,16 +8821,53 @@ function initTanakhPeshatView() {
             const classes = ['tp-ch-pill'];
             if (read) classes.push('completed');
             if (active) classes.push('active');
+            if (hasTagFilter) {
+                const matched = chapterMatchesSelectedTags(TpState.book, c, TpState.selectedTags);
+                if (matched) {
+                    classes.push('tag-matched');
+                    filteredMatchedCount++;
+                } else {
+                    classes.push('tag-dimmed');
+                }
+            }
 
-            pillsHtml += `
+            pillsItemsHtml += `
                 <button type="button" class="${classes.join(' ')}" data-chapter="${c}" title="פרק ${cHeb}${read ? ' - הושלם ✓' : ' - טרם הושלם'}">
                     <span>${cHeb}</span>
                     ${read ? '<i class="fa-solid fa-check" style="font-size: 0.72rem; margin-right: 0.2rem;"></i>' : ''}
                 </button>
             `;
         }
-        pillsHtml += `</div>`;
+
+        if (hasTagFilter) {
+            const tagsSummary = TpState.selectedTags.map(t => `<span class="tp-tag-result-mini">${tpEscapeHtml(t)}</span>`).join(' ');
+            pillsHtml += `
+                <div class="tp-pill-filter-banner">
+                    <div>
+                        <i class="fa-solid fa-filter" style="color: var(--accent-gold); margin-left: 0.3rem;"></i>
+                        <span>מסונן לפי תגיות (${filteredMatchedCount} מתוך ${maxChap} פרקים בספר):</span>
+                        ${tagsSummary}
+                    </div>
+                    <button type="button" id="tp-clear-tags-banner-btn" class="tp-chip-btn" style="padding: 0.2rem 0.55rem; font-size: 0.78rem;">
+                        <i class="fa-solid fa-xmark"></i> נקה סינון
+                    </button>
+                </div>
+            `;
+        }
+
+        pillsHtml += `<div class="tp-chapter-pills-list">${pillsItemsHtml}</div>`;
         chapterPillsBox.innerHTML = pillsHtml;
+
+        const clearBannerBtn = chapterPillsBox.querySelector('#tp-clear-tags-banner-btn');
+        if (clearBannerBtn) {
+            clearBannerBtn.addEventListener('click', () => {
+                TpState.selectedTags = [];
+                updateTagsBrowserBtn();
+                renderChapterPills();
+                renderChapterTagsBar();
+                if (TpState.tagsBrowserOpen) renderTagsBrowserPanel();
+            });
+        }
 
         // Pill clicks
         chapterPillsBox.querySelectorAll('.tp-ch-pill').forEach(btn => {
@@ -8581,57 +9018,57 @@ function initTanakhPeshatView() {
     // Populate Book Select
     const bookGroups = [
         {
-            label: "חומשי תורה עם ביאור פשט מלא",
+            label: "חומשי תורה",
             books: [
-                { heb: "בראשית", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,533 פסוקים" },
-                { heb: "שמות", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,209 פסוקים" },
-                { heb: "ויקרא", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 859 פסוקים" },
-                { heb: "במדבר", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,289 פסוקים" },
-                { heb: "דברים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 955 פסוקים" }
+                { heb: "בראשית", chapters: 50, verses: 1533 },
+                { heb: "שמות", chapters: 40, verses: 1209 },
+                { heb: "ויקרא", chapters: 27, verses: 859 },
+                { heb: "במדבר", chapters: 36, verses: 1289 },
+                { heb: "דברים", chapters: 34, verses: 955 }
             ]
         },
         {
-            label: "נביאים עם ביאור פשט מלא",
+            label: "נביאים",
             books: [
-                { heb: "יהושע", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 658 פסוקים" },
-                { heb: "שופטים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 618 פסוקים" },
-                { heb: "שמואל א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 811 פסוקים" },
-                { heb: "שמואל ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 695 פסוקים" },
-                { heb: "מלכים א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 817 פסוקים" },
-                { heb: "מלכים ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 719 פסוקים" },
-                { heb: "ישעיהו", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,291 פסוקים" },
-                { heb: "ירמיהו", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,364 פסוקים" },
-                { heb: "יחזקאל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,273 פסוקים" },
-                { heb: "הושע", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 197 פסוקים" },
-                { heb: "יואל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 73 פסוקים" },
-                { heb: "עמוס", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 146 פסוקים" },
-                { heb: "עובדיה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 21 פסוקים" },
-                { heb: "יונה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 48 פסוקים" },
-                { heb: "מיכה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 105 פסוקים" },
-                { heb: "נחום", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 47 פסוקים" },
-                { heb: "חבקוק", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 56 פסוקים" },
-                { heb: "צפניה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 53 פסוקים" },
-                { heb: "חגי", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 38 פסוקים" },
-                { heb: "זכריה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 211 פסוקים" },
-                { heb: "מלאכי", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 55 פסוקים" }
+                { heb: "יהושע", chapters: 24, verses: 658 },
+                { heb: "שופטים", chapters: 21, verses: 618 },
+                { heb: "שמואל א", chapters: 31, verses: 811 },
+                { heb: "שמואל ב", chapters: 24, verses: 695 },
+                { heb: "מלכים א", chapters: 22, verses: 817 },
+                { heb: "מלכים ב", chapters: 25, verses: 719 },
+                { heb: "ישעיהו", chapters: 66, verses: 1291 },
+                { heb: "ירמיהו", chapters: 52, verses: 1364 },
+                { heb: "יחזקאל", chapters: 48, verses: 1273 },
+                { heb: "הושע", chapters: 14, verses: 197 },
+                { heb: "יואל", chapters: 4, verses: 73 },
+                { heb: "עמוס", chapters: 9, verses: 146 },
+                { heb: "עובדיה", chapters: 1, verses: 21 },
+                { heb: "יונה", chapters: 4, verses: 48 },
+                { heb: "מיכה", chapters: 7, verses: 105 },
+                { heb: "נחום", chapters: 3, verses: 47 },
+                { heb: "חבקוק", chapters: 3, verses: 56 },
+                { heb: "צפניה", chapters: 3, verses: 53 },
+                { heb: "חגי", chapters: 2, verses: 38 },
+                { heb: "זכריה", chapters: 14, verses: 211 },
+                { heb: "מלאכי", chapters: 3, verses: 55 }
             ]
         },
         {
-            label: "כתובים עם ביאור פשט מלא",
+            label: "כתובים",
             books: [
-                { heb: "תהילים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 2,527 פסוקים" },
-                { heb: "משלי", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 915 פסוקים" },
-                { heb: "איוב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 1,070 פסוקים" },
-                { heb: "שיר השירים", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 117 פסוקים" },
-                { heb: "רות", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 85 פסוקים" },
-                { heb: "איכה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 154 פסוקים" },
-                { heb: "קהלת", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 222 פסוקים" },
-                { heb: "אסתר", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 167 פסוקים" },
-                { heb: "דניאל", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 357 פסוקים" },
-                { heb: "עזרא", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 280 פסוקים" },
-                { heb: "נחמיה", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 405 פסוקים" },
-                { heb: "דברי הימים א", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 943 פסוקים" },
-                { heb: "דברי הימים ב", subtitle: "ביאור כפול מלא (כולל במילים פשוטות) - 822 פסוקים" }
+                { heb: "תהילים", chapters: 150, verses: 2527 },
+                { heb: "משלי", chapters: 31, verses: 915 },
+                { heb: "איוב", chapters: 42, verses: 1070 },
+                { heb: "שיר השירים", chapters: 8, verses: 117 },
+                { heb: "רות", chapters: 4, verses: 85 },
+                { heb: "איכה", chapters: 5, verses: 154 },
+                { heb: "קהלת", chapters: 12, verses: 222 },
+                { heb: "אסתר", chapters: 10, verses: 167 },
+                { heb: "דניאל", chapters: 12, verses: 357 },
+                { heb: "עזרא", chapters: 10, verses: 280 },
+                { heb: "נחמיה", chapters: 13, verses: 405 },
+                { heb: "דברי הימים א", chapters: 29, verses: 943 },
+                { heb: "דברי הימים ב", chapters: 36, verses: 822 }
             ]
         }
     ];
@@ -8643,7 +9080,15 @@ function initTanakhPeshatView() {
         grp.books.forEach(b => {
             const opt = document.createElement('option');
             opt.value = b.heb;
-            opt.textContent = b.subtitle ? `${b.heb} (${b.subtitle})` : b.heb;
+            const liveVerses = (State.tanakhVerses && State.tanakhVerses.length > 0)
+                ? State.tanakhVerses.filter(v => v.bookHeb === b.heb)
+                : [];
+            const chCount = liveVerses.length > 0
+                ? liveVerses.reduce((m, v) => Math.max(m, v.chapter), 1)
+                : b.chapters;
+            const vCount = liveVerses.length > 0 ? liveVerses.length : b.verses;
+            const chLabel = chCount === 1 ? 'פרק 1' : `${chCount} פרקים`;
+            opt.textContent = `${b.heb} — ${chLabel}, ${vCount.toLocaleString()} פסוקים`;
             if (b.heb === TpState.book) opt.selected = true;
             optgroup.appendChild(opt);
         });
@@ -8949,6 +9394,19 @@ function initTanakhPeshatView() {
         focusBtn.addEventListener('click', () => {
             TpState.focusMode = !TpState.focusMode;
             syncControlsUI();
+        });
+    }
+
+    if (tagsBrowserBtn) {
+        tagsBrowserBtn.addEventListener('click', () => {
+            TpState.tagsBrowserOpen = !TpState.tagsBrowserOpen;
+            updateTagsBrowserBtn();
+            if (tagsBrowserPanel) {
+                tagsBrowserPanel.style.display = TpState.tagsBrowserOpen ? 'block' : 'none';
+            }
+            if (TpState.tagsBrowserOpen) {
+                renderTagsBrowserPanel();
+            }
         });
     }
 
@@ -9264,6 +9722,269 @@ function initTanakhPeshatView() {
         });
     }
 
+    function renderTimelinePanel() {
+        if (!timelinePanel || typeof window.getTanakhChapterTimeline !== 'function') return;
+        const maxChap = getMaxChapter(TpState.book);
+        const info = window.getTanakhChapterTimeline(TpState.book, TpState.chapter, maxChap);
+        if (!info) {
+            timelinePanel.style.display = 'none';
+            return;
+        }
+        timelinePanel.style.display = 'block';
+
+        const fmtHeb = window.formatHebrewTimelineYear;
+        const fmtBce = window.formatBceYear;
+        const startHeb = fmtHeb(info.start);
+        const endHeb = fmtHeb(info.end);
+        const startBce = fmtBce(info.start);
+        const endBce = fmtBce(info.end);
+        const bookRangeLabel = info.start === info.end
+            ? `כ־שנת ${startHeb} (${info.start}) • ${startBce} • ${info.durationLabel}`
+            : `כ־${startHeb} (${info.start}) עד ${endHeb} (${info.end}) • ${startBce} – ${endBce} • ${info.durationLabel}`;
+
+        const chLabel = TpState.chapter === 'all'
+            ? `טווח הספר: ${bookRangeLabel}`
+            : `פרק ${numberToHebrew(TpState.chapter)}: כ־${fmtHeb(info.chapterYear)} (${info.chapterYear}) • כ־${fmtBce(info.chapterYear)} • ${info.chapterEvent}`;
+
+        const spanWidthPct = Math.max(1.5, info.tanakhEndPercent - info.tanakhStartPercent);
+        const milestones = (window.TanakhTimelineConfig && window.TanakhTimelineConfig.milestones) || [];
+        const tanakhTicksHtml = milestones.map(m =>
+            `<div class="tp-timeline-tick" data-ms-year="${m.year}" style="right: ${m.visualPct}%;" title="${m.label} (${m.hebShort} • ${fmtBce(m.year)})"></div>`
+        ).join('');
+        const tanakhAxisHtml = milestones.map(m => {
+            const bce = window.formatBceYear(m.year);
+            const cls = m.visualPct <= 0 ? 'is-start' : (m.visualPct >= 100 ? 'is-end' : '');
+            const posStyle = cls === 'is-end' ? '' : (cls === 'is-start' ? '' : `right: ${m.visualPct}%;`);
+            return `<div class="tp-timeline-axis-item ${cls}" style="${posStyle}" title="${m.label}: ${fmtHeb(m.year)} / ${bce}"><strong>${m.label}</strong><span>${m.hebShort} • ${bce}</span></div>`;
+        }).join('');
+
+        const bookAnchorsHtml = (info.anchors || []).map(a => {
+            const [aChap, aYear, aLabel] = a;
+            const isNear = TpState.chapter !== 'all' && Math.abs(TpState.chapter - aChap) === 0;
+            return `<button type="button" class="tp-timeline-milestone-chip ${isNear ? 'active' : ''}" data-tl-chap="${aChap}" title="עבור לפרק ${numberToHebrew(aChap)}">פרק ${numberToHebrew(aChap)}: ${aLabel} (${fmtHeb(aYear)} • ${fmtBce(aYear)})</button>`;
+        }).join('');
+
+        const overlapList = typeof window.getTanakhOverlappingBooks === 'function'
+            ? window.getTanakhOverlappingBooks(TpState.book)
+            : [];
+        const overlapSet = new Set(overlapList);
+        const booksLayout = typeof window.getTanakhBooksTimelineLayout === 'function'
+            ? window.getTanakhBooksTimelineLayout()
+            : { items: [], laneCount: 0 };
+
+        const guideLinesHtml = milestones.map(m =>
+            `<div class="tp-tl-guide-line" style="right: ${m.visualPct}%;"></div>`
+        ).join('');
+
+        const bookPillsHtml = booksLayout.items.map(item => {
+            const cls = item.book === TpState.book
+                ? 'is-current'
+                : (overlapSet.has(item.book) ? 'is-overlap' : '');
+            const rangeTip = item.start === item.end
+                ? `${fmtHeb(item.start)} (${fmtBce(item.start)})`
+                : `${fmtHeb(item.start)}–${fmtHeb(item.end)} (${fmtBce(item.start)} – ${fmtBce(item.end)})`;
+            return `<button type="button" class="tp-tl-book-pill ${cls}" data-tl-book="${item.book}" style="right: ${item.posRightPct.toFixed(2)}%; top: ${item.lane * 26}px; width: ${item.pillWidthPct.toFixed(2)}%;" title="${item.book} • ${rangeTip} • ${item.durationLabel} • ${item.era}">${item.book}</button>`;
+        }).join('');
+
+        const overlapSummaryHtml = overlapList.length > 0
+            ? `<div class="tp-timeline-overlap-summary"><i class="fa-solid fa-layer-group"></i> ספרים חופפים לתקופת ספר ${TpState.book} (${overlapList.length}): ${overlapList.join(' • ')}</div>`
+            : `<div class="tp-timeline-overlap-summary" style="color: var(--text-muted); font-weight: normal;">אין ספרים אחרים החופפים לתקופת ספר ${TpState.book}.</div>`;
+
+        const booksMapHtml = booksLayout.items.length > 0 ? `
+            <div class="tp-timeline-books-map">
+                <div class="tp-timeline-books-head">
+                    <span class="tp-timeline-books-title"><i class="fa-solid fa-books"></i> מפת 39 ספרי התנ״ך לפי מיקומם בציר הזמן (לחץ למעבר לספר)</span>
+                    <div class="tp-timeline-books-legend">
+                        <span><span class="tp-tl-leg-dot is-current"></span>הספר הנוכחי</span>
+                        <span><span class="tp-tl-leg-dot is-overlap"></span>חופפים לתקופה זו</span>
+                    </div>
+                </div>
+                ${overlapSummaryHtml}
+                <div class="tp-timeline-books-lanes" style="height: ${booksLayout.laneCount * 26}px;">
+                    ${guideLinesHtml}
+                    ${bookPillsHtml}
+                </div>
+            </div>
+        ` : '';
+
+        const bookNoteHtml = info.note ? `<div style="margin-top: 0.25rem; color: var(--text-secondary);"><strong>הערה לספר ${TpState.book}:</strong> ${info.note}</div>` : '';
+
+        timelinePanel.innerHTML = `
+            <div class="tp-timeline-header">
+                <div class="tp-timeline-title-wrap">
+                    <span class="tp-timeline-title"><i class="fa-solid fa-timeline" style="color: var(--accent-gold);"></i> ציר זמן משוער • ספר ${TpState.book}</span>
+                    <span class="tp-timeline-duration-badge"><i class="fa-regular fa-clock"></i> תקופת הספר: ${info.durationLabel}</span>
+                    <span class="tp-timeline-era-tag">(${info.era})</span>
+                    <span class="tp-timeline-current-badge">${chLabel}</span>
+                </div>
+                <button type="button" class="tp-timeline-toggle-btn" id="tp-timeline-collapse-btn">
+                    <i class="fa-solid fa-chevron-${TpState.timelineCollapsed ? 'down' : 'up'}"></i>
+                    <span>${TpState.timelineCollapsed ? 'הרחב ציר זמן' : 'כווץ ציר זמן'}</span>
+                </button>
+            </div>
+            <div class="tp-timeline-body" style="display: ${TpState.timelineCollapsed ? 'none' : 'flex'};">
+                <div class="tp-timeline-track-block">
+                    <div class="tp-timeline-track-head">
+                        <span class="tp-timeline-track-label"><i class="fa-solid fa-location-dot"></i> מיקום הפרק בציר הזמן של ספר ${TpState.book}</span>
+                        <span class="tp-timeline-track-range">${bookRangeLabel}</span>
+                    </div>
+                    <div class="tp-timeline-track-wrap">
+                        <div class="tp-timeline-track" title="${chLabel}">
+                            <div class="tp-timeline-span-fill" style="right: 0%; width: ${info.isAllChapters ? 100 : Math.max(3, info.bookPercent)}%;"></div>
+                            ${info.isAllChapters ? '' : `<div class="tp-timeline-pin" style="right: ${info.bookPercent.toFixed(2)}%;" title="${chLabel}"></div>`}
+                        </div>
+                    </div>
+                    <div class="tp-timeline-milestones">${bookAnchorsHtml}</div>
+                </div>
+
+                <div class="tp-timeline-track-block">
+                    <div class="tp-timeline-track-head">
+                        <span class="tp-timeline-track-label"><i class="fa-solid fa-hourglass-half"></i> מיקום בציר הזמן הכולל של התנ״ך (מבראשית עד סוף התנ״ך)</span>
+                        <span class="tp-timeline-track-range">א׳ (3760 לפנה״ס) ← ג׳תמ״ח (313 לפנה״ס) • כ־3448 שנים</span>
+                    </div>
+                    <div class="tp-timeline-track-wrap">
+                        <div class="tp-timeline-track" id="tp-timeline-tanakh-track">
+                            ${tanakhTicksHtml}
+                            <div class="tp-timeline-span-fill" style="right: ${info.tanakhStartPercent.toFixed(2)}%; width: ${spanWidthPct.toFixed(2)}%;" title="טווח ספר ${TpState.book}"></div>
+                            <div class="tp-timeline-pin" id="tp-timeline-tanakh-pin" style="right: ${info.tanakhChapterPercent.toFixed(2)}%;" title="${chLabel}"></div>
+                        </div>
+                        <div class="tp-timeline-axis-labels">${tanakhAxisHtml}</div>
+                    </div>
+                    ${booksMapHtml}
+                </div>
+
+                <div class="tp-timeline-disclaimer">
+                    <i class="fa-solid fa-circle-info" style="color: var(--accent-gold); margin-left: 0.3rem;"></i>
+                    <strong>הבהרה:</strong> התאריכים הם <strong>בקירוב בלבד לפי תקופת האירועים המסופרים בספר (ולא לפי מועד חתימת הספר)</strong>, ע״פ מסורת סדר עולם. הספירה מתחילה בבריאת העולם בבראשית בשנת <strong>1 (א׳)</strong> לפי הספירה העברית, המקבילה לשנת <strong>3760 לפנה״ס</strong> לפי הלוח הלועזי.
+                    ${bookNoteHtml}
+                </div>
+            </div>
+        `;
+
+        const collapseBtn = timelinePanel.querySelector('#tp-timeline-collapse-btn');
+        if (collapseBtn) {
+            collapseBtn.addEventListener('click', () => {
+                TpState.timelineCollapsed = !TpState.timelineCollapsed;
+                saveDisplayPrefs();
+                renderTimelinePanel();
+            });
+        }
+
+        timelinePanel.querySelectorAll('.tp-timeline-milestone-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetChap = parseInt(btn.getAttribute('data-tl-chap'), 10);
+                if (!Number.isNaN(targetChap) && targetChap >= 1 && targetChap <= maxChap) {
+                    TpState.chapter = targetChap;
+                    chapterSelect.value = targetChap.toString();
+                    renderView();
+                }
+            });
+        });
+
+        timelinePanel.querySelectorAll('.tp-tl-book-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetBook = btn.getAttribute('data-tl-book');
+                if (targetBook && targetBook !== TpState.book) {
+                    TpState.book = targetBook;
+                    TpState.chapter = 1;
+                    TpState.searchQuery = '';
+                    if (searchInput) searchInput.value = '';
+                    if (searchClearBtn) searchClearBtn.style.display = 'none';
+                    bookSelect.value = targetBook;
+                    updateChapterSelect();
+                    renderView();
+                }
+            });
+        });
+    }
+
+    function renderChapterSummaryCard() {
+        if (!chapterSummaryCard) return;
+        if (typeof window.getChapterSummary !== 'function') {
+            chapterSummaryCard.style.display = 'none';
+            return;
+        }
+
+        const isCollapsed = Boolean(TpState.summaryCollapsed);
+        chapterSummaryCard.classList.toggle('is-collapsed', isCollapsed);
+
+        if (TpState.chapter === 'all') {
+            const maxChap = getMaxChapter(TpState.book);
+            let itemsHtml = '';
+            for (let c = 1; c <= maxChap; c++) {
+                const s = window.getChapterSummary(TpState.book, c);
+                if (!s) continue;
+                const cHeb = numberToHebrew(c);
+                itemsHtml += `
+                    <button type="button" class="tp-book-summary-item" data-sum-jump-chap="${c}">
+                        <span class="tp-book-summary-item-head">פרק ${cHeb}</span>
+                        <span class="tp-book-summary-item-text">${tpEscapeHtml(s)}</span>
+                    </button>
+                `;
+            }
+            if (!itemsHtml) {
+                chapterSummaryCard.style.display = 'none';
+                return;
+            }
+            chapterSummaryCard.style.display = '';
+            chapterSummaryCard.innerHTML = `
+                <div class="tp-chapter-summary-header">
+                    <div class="tp-chapter-summary-title">
+                        <i class="fa-solid fa-align-right"></i>
+                        <span>תקצירי פרקי הספר — ${tpEscapeHtml(TpState.book)} (${maxChap} פרקים)</span>
+                    </div>
+                    <button type="button" id="tp-chapter-summary-toggle-btn" class="tp-chip-btn tp-chapter-summary-toggle" aria-expanded="${!isCollapsed}">
+                        <i class="fa-solid fa-chevron-${isCollapsed ? 'down' : 'up'}"></i>
+                        <span>${isCollapsed ? 'הצג תקצירים' : 'הסתר תקצירים'}</span>
+                    </button>
+                </div>
+                <div class="tp-book-summaries-list">${itemsHtml}</div>
+            `;
+
+            chapterSummaryCard.querySelectorAll('[data-sum-jump-chap]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const chap = parseInt(btn.getAttribute('data-sum-jump-chap'), 10);
+                    if (isNaN(chap)) return;
+                    TpState.chapter = chap;
+                    if (chapterSelect) chapterSelect.value = String(chap);
+                    TpState.addingCustomTag = false;
+                    renderView();
+                });
+            });
+        } else {
+            const chapNum = Number(TpState.chapter);
+            const summary = window.getChapterSummary(TpState.book, chapNum);
+            if (!summary) {
+                chapterSummaryCard.style.display = 'none';
+                return;
+            }
+            const cHeb = numberToHebrew(chapNum);
+            chapterSummaryCard.style.display = '';
+            chapterSummaryCard.innerHTML = `
+                <div class="tp-chapter-summary-header">
+                    <div class="tp-chapter-summary-title">
+                        <i class="fa-solid fa-align-right"></i>
+                        <span>תקציר פרק ${cHeb} — ${tpEscapeHtml(TpState.book)}</span>
+                    </div>
+                    <button type="button" id="tp-chapter-summary-toggle-btn" class="tp-chip-btn tp-chapter-summary-toggle" aria-expanded="${!isCollapsed}">
+                        <i class="fa-solid fa-chevron-${isCollapsed ? 'down' : 'up'}"></i>
+                        <span>${isCollapsed ? 'הצג תקציר' : 'הסתר תקציר'}</span>
+                    </button>
+                </div>
+                <p class="tp-chapter-summary-body">${tpEscapeHtml(summary)}</p>
+            `;
+        }
+
+        const toggleBtn = chapterSummaryCard.querySelector('#tp-chapter-summary-toggle-btn');
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', () => {
+                TpState.summaryCollapsed = !TpState.summaryCollapsed;
+                saveDisplayPrefs();
+                renderChapterSummaryCard();
+            });
+        }
+    }
+
     // Main Render Function
     function renderView() {
         if (!State.tanakhVerses || State.tanakhVerses.length === 0) {
@@ -9272,12 +9993,19 @@ function initTanakhPeshatView() {
         }
 
         updateMarkReadBtn();
+        updateTagsBrowserBtn();
         renderChapterPills();
         applyTypographyClasses();
 
         const verses = getVisibleVerses();
         const allBookVerses = State.tanakhVerses.filter(v => v.bookHeb === TpState.book && (TpState.chapter === 'all' || v.chapter === TpState.chapter));
         renderStatsRibbon(verses.length, allBookVerses.length);
+        renderChapterTagsBar();
+        renderChapterSummaryCard();
+        if (TpState.tagsBrowserOpen) {
+            renderTagsBrowserPanel();
+        }
+        renderTimelinePanel();
 
         if (verses.length === 0) {
             textContent.innerHTML = `
@@ -9629,7 +10357,7 @@ function initTanakhPeshatView() {
                         <span>${isRead ? 'סומן כהושלם ✓ (לחץ לביטול)' : 'סמן כעת: קראתי את הפרק ✓'}</span>
                     </button>
                     ${hasNext ? `
-                        <button type="button" class="category-tab" id="tp-end-next-btn" style="background: var(--accent-gold); color: #1a1a2e; font-weight: bold; border-color: var(--accent-gold); padding: 0.45rem 1.15rem; display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 20px;">
+                        <button type="button" class="category-tab" id="tp-end-next-btn" style="background: var(--accent-gold); color: var(--on-accent); font-weight: bold; border-color: var(--accent-gold); padding: 0.45rem 1.15rem; display: inline-flex; align-items: center; gap: 0.45rem; border-radius: 20px;">
                             <span>המשך לפרק ${numberToHebrew(TpState.chapter + 1)}</span>
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
