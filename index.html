@@ -55,6 +55,44 @@
                 <button class="nav-link" data-target="tanakh-peshat-view">
                     <i class="fa-solid fa-book-open-reader"></i> פשט תנ"ך
                 </button>
+                <div class="nav-dropdown-wrap" id="nav-kabbalah-dropdown">
+                    <button type="button" id="nav-kabbalah-menu-btn" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> <span>קבלה, מוסר וחסידות</span> <i class="fa-solid fa-chevron-down" style="font-size: 0.68rem;"></i>
+                    </button>
+                    <div id="nav-kabbalah-menu" class="nav-dropdown-menu" style="display: none;" role="menu">
+                        <div class="nav-dropdown-group-label">תרי״ג מצוות</div>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="sefer-hachinuch-view" role="menuitem">
+                            <i class="fa-solid fa-scale-balanced"></i> ספר החינוך
+                        </button>
+                        <div class="nav-dropdown-group-label">קבלה</div>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-zohar-view" role="menuitem">
+                            <i class="fa-solid fa-star-of-david"></i> ספר הזוהר
+                        </button>
+                        <div class="nav-dropdown-group-label">מוסר ומחשבה</div>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-mesillat_yesharim-view" role="menuitem">
+                            <i class="fa-solid fa-compass"></i> מסילת ישרים
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-chovot_halevavot-view" role="menuitem">
+                            <i class="fa-solid fa-heart"></i> חובות הלבבות
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-orchot_tzadikim-view" role="menuitem">
+                            <i class="fa-solid fa-road"></i> אורחות צדיקים
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-kuzari-view" role="menuitem">
+                            <i class="fa-solid fa-crown"></i> ספר הכוזרי
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-moreh_nevukhim-view" role="menuitem">
+                            <i class="fa-solid fa-lightbulb"></i> מורה נבוכים
+                        </button>
+                        <div class="nav-dropdown-group-label">חסידות</div>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-tanya-view" role="menuitem">
+                            <i class="fa-solid fa-fire"></i> ספר התניא
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="book-likutei_moharan-view" role="menuitem">
+                            <i class="fa-solid fa-scroll"></i> ליקוטי מוהר״ן
+                        </button>
+                    </div>
+                </div>
 
                 <button class="nav-link admin-only" data-target="admin-requests-view" id="nav-admin-requests" style="display: none !important;">
                     <i class="fa-solid fa-clipboard-check"></i> ניהול בקשות <span class="badge" id="pending-requests-badge" style="display: none; background: #e53e3e; color: white; padding: 0.1rem 0.4rem; border-radius: 10px; font-size: 0.75rem; margin-right: 0.25rem;">0</span>
@@ -1156,6 +1194,9 @@
                         <!-- Will be populated dynamically -->
                     </div>
 
+                    <!-- Sefer HaChinuch Parasha Mitzvot Card -->
+                    <div id="pv-mitzvot-card" class="tp-mitzvot-card tp-hide-in-focus" style="display: none;"></div>
+
                     <!-- Continuous Text Card -->
                     <div id="pv-text-card" style="background: var(--bg-card); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 2.2rem 2.5rem; box-shadow: var(--shadow-card); min-height: 400px; position: relative;">
                         <div id="pv-text-content" style="font-size: 22px; direction: rtl; color: var(--text-primary); transition: font-size 0.2s;">
@@ -1298,6 +1339,12 @@
                                     <span id="tp-tags-active-count" class="tp-tags-count-badge" style="display: none;">0</span>
                                 </button>
 
+                                <!-- Sefer HaChinuch 613 Mitzvot Browser toggle -->
+                                <button type="button" id="tp-mitzvot-browser-btn" class="tp-chip-btn" aria-pressed="false" title="חיפוש ודפדוף בכל תרי״ג מצוות ספר החינוך">
+                                    <i class="fa-solid fa-scale-balanced"></i> <span>תרי״ג מצוות</span>
+                                    <span class="tp-tags-count-badge">613</span>
+                                </button>
+
                                 <!-- Focus / Clean Reader Mode toggle -->
                                 <button type="button" id="tp-focus-btn" class="tp-chip-btn" aria-pressed="false" title="מצב קריאה נקי — מסתיר כותרות וממקסם את הטורים">
                                     <i class="fa-solid fa-expand"></i> <span id="tp-focus-text">קריאה נקייה</span>
@@ -1391,6 +1438,12 @@
                         <!-- Populated dynamically -->
                     </div>
 
+                    <!-- Sefer HaChinuch Chapter Mitzvot Card (Torah chapters with mitzvot) -->
+                    <div id="tp-mitzvot-card" class="tp-mitzvot-card tp-hide-in-focus" style="display: none;"></div>
+
+                    <!-- Searchable 613 Mitzvot Browser Panel -->
+                    <div id="tp-mitzvot-browser-panel" class="tp-mitzvot-browser-panel tp-hide-in-focus" style="display: none;"></div>
+
                     <!-- Approximate Historical Timeline Panel (Per Book + Overall Tanakh) -->
                     <div id="tp-timeline-panel" class="tp-timeline-card tp-hide-in-focus">
                         <!-- Populated dynamically -->
@@ -1425,6 +1478,165 @@
                     </div>
                 </div>
             </section>
+
+            <!-- VIEW: DEDICATED SEFER HACHINUCH (613 MITZVOT + SIMPLE EXPLANATION) -->
+            <section id="sefer-hachinuch-view" class="page-view">
+                <div class="tp-main-container" style="max-width: 100%; margin: 0 auto; width: 100%;">
+                    <!-- Header -->
+                    <div class="tp-header tp-hide-in-focus" style="text-align: center; margin-bottom: 1.5rem;">
+                        <h2 class="logo-title" style="font-size: 2.2rem; margin-bottom: 0.4rem;">
+                            <i class="fa-solid fa-scale-balanced"></i> ספר החינוך — תרי״ג מצוות
+                        </h2>
+                        <p style="color: var(--text-muted); font-size: 1.05rem; margin: 0;">
+                            לשון ספר החינוך המלאה לצד ביאור פשוט בשפה בהירה לכל 613 המצוות (248 עשה ו־365 לא תעשה)
+                        </p>
+                    </div>
+
+                    <!-- Top Navigation Bar: Book, Parasha, Mitzvah, Prev/Next, Mark Read & Search -->
+                    <div class="tp-top-nav-bar" style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1.1rem; display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center; justify-content: space-between;">
+                        <div style="display: flex; gap: 0.85rem; flex-wrap: wrap; align-items: center;">
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <label for="sh-book-select" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-book"></i> חומש:</label>
+                                <select id="sh-book-select" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.96rem; cursor: pointer; outline: none;">
+                                    <option value="all">כל החומשים (613)</option>
+                                    <option value="בראשית">בראשית (3)</option>
+                                    <option value="שמות">שמות (111)</option>
+                                    <option value="ויקרא">ויקרא (247)</option>
+                                    <option value="במדבר">במדבר (52)</option>
+                                    <option value="דברים">דברים (200)</option>
+                                </select>
+                            </div>
+
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <label for="sh-parasha-select" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-scroll"></i> פרשה:</label>
+                                <select id="sh-parasha-select" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.96rem; cursor: pointer; outline: none; min-width: 145px;">
+                                    <!-- Populated dynamically -->
+                                </select>
+                            </div>
+
+                            <div style="display: flex; align-items: center; gap: 0.45rem;">
+                                <label for="sh-mitzvah-select" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-list-ol"></i> מצווה:</label>
+                                <select id="sh-mitzvah-select" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.96rem; cursor: pointer; outline: none; min-width: 240px; max-width: 340px;">
+                                    <!-- Populated dynamically -->
+                                </select>
+                            </div>
+
+                            <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                                <button type="button" id="sh-prev-btn" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;">
+                                    <i class="fa-solid fa-chevron-right"></i> מצווה קודמת
+                                </button>
+                                <button type="button" id="sh-next-btn" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;">
+                                    מצווה הבאה <i class="fa-solid fa-chevron-left"></i>
+                                </button>
+                                <button type="button" id="sh-mark-read-btn" class="tp-read-toggle-btn unread" title="סמן שלמדת מצווה זו">
+                                    <i class="fa-regular fa-circle-check"></i> <span>למדתי מצווה זו</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Live Mitzvot Search -->
+                        <div style="display: flex; align-items: center; gap: 0.45rem; flex: 1; min-width: 210px; max-width: 350px;">
+                            <div class="search-input-wrapper" style="width: 100%; margin: 0;">
+                                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                                <input type="text" id="sh-search-input" class="search-input" placeholder="חיפוש מצווה לפי שם, מספר או תוכן..." style="padding: 0.42rem 2.2rem 0.42rem 0.8rem; font-size: 0.9rem;">
+                            </div>
+                            <button type="button" id="sh-search-clear-btn" title="נקה חיפוש" style="display: none; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem;">✕</button>
+                        </div>
+                    </div>
+
+                    <!-- Progress & Quick Mitzvah Pills Bar -->
+                    <div id="sh-pills-box" class="tp-chapter-pills-container tp-hide-in-focus">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <!-- Display Toolbar -->
+                    <div class="tp-toolbar">
+                        <div class="tp-toolbar-row">
+                            <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Layout mode -->
+                                <div class="tp-seg-group" role="group" aria-label="פריסת קריאה">
+                                    <button type="button" id="sh-layout-aligned" class="tp-seg-btn active" title="לשון ספר החינוך וביאור פשוט זה לצד זה">
+                                        <i class="fa-solid fa-table-columns"></i> טורים מיושרים
+                                    </button>
+                                    <button type="button" id="sh-layout-stacked" class="tp-seg-btn" title="מקור וביאור זה מתחת לזה בכל סעיף">
+                                        <i class="fa-solid fa-bars"></i> מקור + ביאור ברצף
+                                    </button>
+                                </div>
+
+                                <!-- Layer toggles -->
+                                <div class="tp-layer-group" role="group" aria-label="שכבות תצוגה">
+                                    <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">שכבות:</span>
+                                    <button type="button" id="sh-toggle-orig" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true">
+                                        <i class="fa-solid fa-book-open"></i> <span>לשון ספר החינוך</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                    <button type="button" id="sh-toggle-simple" class="tp-layer-btn tp-layer-simple active" aria-pressed="true">
+                                        <i class="fa-solid fa-lightbulb"></i> <span>ביאור פשוט</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                </div>
+
+                                <!-- Mitzvah type filter -->
+                                <div class="tp-seg-group" role="group" aria-label="סוג מצווה">
+                                    <button type="button" id="sh-type-all" class="tp-seg-btn active">הכל (613)</button>
+                                    <button type="button" id="sh-type-aseh" class="tp-seg-btn">עשה (248)</button>
+                                    <button type="button" id="sh-type-lo" class="tp-seg-btn">לא תעשה (365)</button>
+                                </div>
+                            </div>
+
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <!-- Nikud toggle -->
+                                <div class="tp-seg-group" role="group" aria-label="ניקוד">
+                                    <button type="button" id="sh-nikud-with" class="tp-seg-btn active">עם ניקוד</button>
+                                    <button type="button" id="sh-nikud-without" class="tp-seg-btn">ללא ניקוד</button>
+                                </div>
+
+                                <!-- Bold toggle -->
+                                <button type="button" id="sh-bold-btn" class="tp-chip-btn" aria-pressed="false" title="הדגשת כתב">
+                                    <strong>B</strong> <span>מודגש</span>
+                                </button>
+
+                                <!-- Font size -->
+                                <div class="tp-seg-group" style="padding: 0.15rem 0.35rem; gap: 0.25rem; align-items: center;">
+                                    <button type="button" id="sh-font-dec" title="הקטן גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 0.1rem 0.35rem;">א-</button>
+                                    <span id="sh-font-size-val" style="font-size: 0.78rem; color: var(--text-muted); border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0 0.35rem;">19</span>
+                                    <button type="button" id="sh-font-inc" title="הגדל גופן" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 1rem; font-weight: bold; padding: 0.1rem 0.35rem;">א+</button>
+                                </div>
+
+                                <!-- Focus mode -->
+                                <button type="button" id="sh-focus-btn" class="tp-chip-btn" aria-pressed="false" title="מצב קריאה נקייה">
+                                    <i class="fa-solid fa-expand"></i> <span id="sh-focus-text">קריאה נקייה</span>
+                                </button>
+
+                                <!-- Copy mitzvah -->
+                                <button type="button" id="sh-copy-btn" class="tp-chip-btn" title="העתק את המצווה והביאור הפשוט">
+                                    <i class="fa-solid fa-copy"></i> <span>העתק מצווה</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mitzvah Banner -->
+                    <div id="sh-mitzvah-banner" class="sh-banner tp-hide-in-focus">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <!-- Mitzvah Reader Card -->
+                    <div id="sh-reader-card" style="background: var(--bg-card); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.65rem 2rem; box-shadow: var(--shadow-card); min-height: 360px;">
+                        <div id="sh-reader-content" style="font-size: 19px; direction: rtl; color: var(--text-primary); transition: font-size 0.2s;">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEWS: 8 DEDICATED PHASE B BOOKS (KABBALAH, MUSAR & HASIDUT) -->
+            <section id="book-zohar-view" class="page-view ob-book-view" data-book-id="zohar"></section>
+            <section id="book-mesillat_yesharim-view" class="page-view ob-book-view" data-book-id="mesillat_yesharim"></section>
+            <section id="book-chovot_halevavot-view" class="page-view ob-book-view" data-book-id="chovot_halevavot"></section>
+            <section id="book-orchot_tzadikim-view" class="page-view ob-book-view" data-book-id="orchot_tzadikim"></section>
+            <section id="book-kuzari-view" class="page-view ob-book-view" data-book-id="kuzari"></section>
+            <section id="book-moreh_nevukhim-view" class="page-view ob-book-view" data-book-id="moreh_nevukhim"></section>
+            <section id="book-tanya-view" class="page-view ob-book-view" data-book-id="tanya"></section>
+            <section id="book-likutei_moharan-view" class="page-view ob-book-view" data-book-id="likutei_moharan"></section>
 
             <section id="admin-requests-view" class="page-view">
                 <div class="editor-container" style="max-width: 900px;">
@@ -1706,6 +1918,8 @@
     <script src="tanakh_timeline_data.js"></script>
     <script src="tanakh_chapter_tags.js"></script>
     <script src="tanakh_chapter_summaries.js"></script>
+    <script src="offline_data/sefer_hachinuch_index.js"></script>
+    <script src="offline_data/phase_b_catalog.js"></script>
     <script src="data.js"></script>
     <script src="parser.js"></script>
     <script src="app.js"></script>

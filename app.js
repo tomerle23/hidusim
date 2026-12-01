@@ -803,13 +803,49 @@ async function saveToServer(key, data) {
 function initNavigation() {
     const navLinks = document.querySelectorAll('.nav-link');
     const pageViews = document.querySelectorAll('.page-view');
+    const kabMenuBtn = document.getElementById('nav-kabbalah-menu-btn');
+    const kabMenu = document.getElementById('nav-kabbalah-menu');
+
+    function setKabMenuOpen(open) {
+        if (!kabMenu || !kabMenuBtn) return;
+        kabMenu.style.display = open ? 'flex' : 'none';
+        kabMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            kabMenu.classList.remove('align-left');
+            const rect = kabMenu.getBoundingClientRect();
+            if (rect.left < 8) kabMenu.classList.add('align-left');
+        }
+    }
+
+    if (kabMenuBtn && kabMenu) {
+        kabMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = kabMenu.style.display === 'flex';
+            setKabMenuOpen(!isOpen);
+        });
+        document.addEventListener('click', (e) => {
+            if (kabMenu.style.display === 'flex' && !kabMenu.contains(e.target) && !kabMenuBtn.contains(e.target)) {
+                setKabMenuOpen(false);
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && kabMenu.style.display === 'flex') {
+                setKabMenuOpen(false);
+            }
+        });
+    }
 
     navLinks.forEach(link => {
         link.addEventListener('click', () => {
             const targetId = link.getAttribute('data-target');
+            if (!targetId) return;
             
             navLinks.forEach(l => l.classList.remove('active'));
             link.classList.add('active');
+            if (kabMenuBtn) {
+                kabMenuBtn.classList.toggle('active', targetId.startsWith('book-') || targetId === 'sefer-hachinuch-view');
+            }
+            setKabMenuOpen(false);
 
             pageViews.forEach(view => {
                 if (view.id === targetId) {
@@ -828,7 +864,7 @@ function initNavigation() {
 
             const mainContent = document.querySelector('.main-content');
             if (mainContent) {
-                if (targetId === 'tanakh-peshat-view' || targetId === 'parashot-view') {
+                if (targetId === 'tanakh-peshat-view' || targetId === 'parashot-view' || targetId === 'sefer-hachinuch-view' || targetId.startsWith('book-')) {
                     mainContent.classList.add('full-width-view');
                 } else {
                     mainContent.classList.remove('full-width-view');
@@ -852,6 +888,10 @@ function initNavigation() {
                 if (window.renderParashotView) window.renderParashotView();
             } else if (targetId === 'tanakh-peshat-view') {
                 if (window.renderTanakhPeshatView) window.renderTanakhPeshatView();
+            } else if (targetId === 'sefer-hachinuch-view') {
+                if (window.renderSeferHaChinuchView) window.renderSeferHaChinuchView();
+            } else if (targetId.startsWith('book-')) {
+                if (window.renderOfflineBookView) window.renderOfflineBookView(targetId);
             }
             
             // Sync shared verse inputs and render panel histories
@@ -3608,6 +3648,8 @@ window.addEventListener('DOMContentLoaded', () => {
     initAnagramFinder();
     initParashotView();
     initTanakhPeshatView();
+    initSeferHaChinuchView();
+    initPhaseBBookViews();
     initLibraryView();
     initAdminModals(); // Initialize modal handlers for Admin
     initAdminVerseManagement(); // Initialize admin verse management selectors
@@ -5148,11 +5190,41 @@ function initUnifiedAnalysis() {
         } else {
             contentEl.innerHTML = '';
 
+            // Count in how many different phrase groups each verse appears
+            const verseKey = m => `${m.bookHeb}|${m.chapter}|${m.verse}`;
+            const verseRepCount = new Map();
+            const verseFirstSeen = new Map();
+            let seenOrder = 0;
+            currentRedRepItems.forEach(({ matches }) => {
+                const inGroup = new Set();
+                matches.forEach(m => {
+                    const k = verseKey(m);
+                    if (inGroup.has(k)) return;
+                    inGroup.add(k);
+                    verseRepCount.set(k, (verseRepCount.get(k) || 0) + 1);
+                    if (!verseFirstSeen.has(k)) verseFirstSeen.set(k, seenOrder++);
+                });
+            });
+            const REP_PALETTE = [
+                '#2563EB', '#B45309', '#7C3AED', '#047857', '#DB2777', '#0E7490',
+                '#A16207', '#4F46E5', '#C2410C', '#15803D', '#9333EA', '#0F766E'
+            ];
+            const repeatedKeys = [...verseRepCount.entries()]
+                .filter(([, c]) => c >= 2)
+                .sort((a, b) => (b[1] - a[1]) || (verseFirstSeen.get(a[0]) - verseFirstSeen.get(b[0])))
+                .map(([k]) => k);
+            const verseColor = new Map();
+            repeatedKeys.forEach((k, i) => verseColor.set(k, REP_PALETTE[i % REP_PALETTE.length]));
+            const hexToRgba = (hex, a) => {
+                const n = parseInt(hex.slice(1), 16);
+                return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+            };
+
             const topBar = document.createElement('div');
             topBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:1.15rem; flex-wrap:wrap; gap:0.5rem; border-bottom:1px solid var(--border-color); padding-bottom:0.5rem;';
             topBar.innerHTML = `
                 <span style="font-size:0.95rem; color:var(--text-muted);">
-                    נמצאו <strong>${currentRedRepItems.length}</strong> ביטויים מסומנים באדום
+                    נמצאו <strong>${currentRedRepItems.length}</strong> ביטויים מסומנים באדום${repeatedKeys.length > 0 ? ` • <strong class="uva-rep-verse-summary">${repeatedKeys.length}</strong> פסוקים חוזרים בכמה ביטויים (מסומנים בצבע)` : ''}
                 </span>
                 <button type="button" class="category-tab uva-red-all-copy-btn" style="padding:0.25rem 0.65rem; font-size:0.82rem; color:var(--accent-gold); border-color:var(--border-gold); cursor:pointer;">
                     <i class="fa-solid fa-copy"></i> העתק הכל
@@ -5165,7 +5237,10 @@ function initUnifiedAnalysis() {
                 copyAllBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const sections = currentRedRepItems.map(({ gram, matches }) => {
-                        const verseLines = matches.map(m => `${m.originalText} ${formatVerseSource(m)}`);
+                        const verseLines = matches.map(m => {
+                            const c = verseRepCount.get(verseKey(m)) || 0;
+                            return `${m.originalText} ${formatVerseSource(m)}${c >= 2 ? ` (${c} חזרות)` : ''}`;
+                        });
                         return `${gram}\n${verseLines.join('\n')}`;
                     });
                     window.copyPlainText(sections.join('\n\n'), copyAllBtn);
@@ -5195,13 +5270,30 @@ function initUnifiedAnalysis() {
                     const itemEl = document.createElement('div');
                     itemEl.className = 'uva-sub-verse-item';
                     itemEl.style.cssText = 'padding:0.5rem; border-bottom:1px solid var(--border-color); cursor:pointer; transition:all 0.2s; font-family:var(--font-serif); font-size:1.15rem; color:var(--text-primary);';
-                    itemEl.innerHTML = `${match.originalText} <span style="color:var(--accent-gold); font-size:0.9rem; font-family:var(--font-sans); margin-right:0.25rem;">${sourceLabel}</span>`;
+                    const vk = verseKey(match);
+                    const repCount = verseRepCount.get(vk) || 0;
+                    const repColor = verseColor.get(vk);
+                    let baseBg = '';
+                    let repBadge = '';
+                    if (repColor) {
+                        baseBg = hexToRgba(repColor, 0.14);
+                        itemEl.classList.add('uva-rep-verse-repeated');
+                        itemEl.setAttribute('data-verse-key', vk);
+                        itemEl.setAttribute('data-rep-count', String(repCount));
+                        itemEl.setAttribute('data-rep-color', repColor);
+                        itemEl.style.background = baseBg;
+                        itemEl.style.borderRight = `4px solid ${repColor}`;
+                        itemEl.style.borderRadius = 'var(--border-radius-sm)';
+                        itemEl.style.marginBottom = '0.2rem';
+                        repBadge = ` <span class="uva-rep-count-badge" style="display:inline-block; font-family:var(--font-sans); font-size:0.78rem; font-weight:800; color:#fff; background:${repColor}; border-radius:999px; padding:0.08rem 0.55rem; margin-right:0.35rem; vertical-align:middle; white-space:nowrap;">${repCount} חזרות</span>`;
+                    }
+                    itemEl.innerHTML = `${match.originalText} <span style="color:var(--accent-gold); font-size:0.9rem; font-family:var(--font-sans); margin-right:0.25rem;">${sourceLabel}</span>${repBadge}`;
                     itemEl.addEventListener('mouseenter', () => {
-                        itemEl.style.background = 'rgba(var(--accent-gold-rgb), 0.05)';
-                        itemEl.style.color = 'var(--accent-gold)';
+                        itemEl.style.background = repColor ? hexToRgba(repColor, 0.24) : 'rgba(var(--accent-gold-rgb), 0.05)';
+                        if (!repColor) itemEl.style.color = 'var(--accent-gold)';
                     });
                     itemEl.addEventListener('mouseleave', () => {
-                        itemEl.style.background = '';
+                        itemEl.style.background = baseBg;
                         itemEl.style.color = '';
                     });
                     itemEl.addEventListener('click', () => {
@@ -5287,7 +5379,7 @@ function initUnifiedAnalysis() {
             container.innerHTML = `<span style="color: var(--text-muted); font-size: 0.9rem;">אין מספיק מילים.</span>`;
             return redItems;
         }
-        list.forEach(gram => {
+        list.forEach((gram, startIdx) => {
             const regex = new RegExp('(^|[^א-ת])' + gram + '($|[^א-ת])');
             const matches = State.tanakhVerses.filter(v => regex.test(v.cleanText));
             const count = matches.length;
@@ -5300,7 +5392,7 @@ function initUnifiedAnalysis() {
                 span.style.border = '2px solid #ff8787';
                 span.style.fontWeight = '900';
                 span.style.color = '#c92a2a';
-                redItems.push({ gram, matches });
+                redItems.push({ gram, matches, startIdx, wordCount: gram.split(' ').length });
             } else {
                 span.style.background = 'var(--bg-secondary)';
                 span.style.border = '1px solid var(--border-gold)';
@@ -5502,6 +5594,7 @@ function initUnifiedAnalysis() {
                 seenRedGrams.add(item.gram);
                 return true;
             });
+            currentRedRepItems.sort((a, b) => (a.startIdx - b.startIdx) || (a.wordCount - b.wordCount));
 
             const redBadge = document.getElementById('uva-rep-red-badge');
             if (redBadge) {
@@ -6934,6 +7027,7 @@ function initParashotView() {
     const copyBtn = document.getElementById('pv-copy-btn');
     const textContent = document.getElementById('pv-text-content');
     const statsRibbon = document.getElementById('pv-stats-ribbon');
+    const pvMitzvotCard = document.getElementById('pv-mitzvot-card');
     const detailPanel = document.getElementById('pv-verse-detail-panel');
     const detailTitle = document.getElementById('pv-verse-detail-title');
     const detailContent = document.getElementById('pv-verse-detail-content');
@@ -7781,6 +7875,7 @@ function initParashotView() {
         if (groups.length === 0) {
             textContent.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--text-muted);">לא נמצאו פסוקים עבור בחירה זו.</div>';
             statsRibbon.innerHTML = '';
+            if (pvMitzvotCard) pvMitzvotCard.style.display = 'none';
             return;
         }
 
@@ -7849,6 +7944,8 @@ function initParashotView() {
                 </div>
             `;
         }
+
+        renderParashaMitzvotCard(PvState.scope === 'all' ? null : (groups[0] && groups[0].parasha && groups[0].parasha.nameHeb));
 
         // Render main content
         textContent.innerHTML = '';
@@ -8213,6 +8310,53 @@ function initParashotView() {
         });
     }
 
+    let pvMitzvotCollapsed = false;
+    function renderParashaMitzvotCard(parashaHeb) {
+        if (!pvMitzvotCard || typeof window.getMitzvotByParasha !== 'function' || typeof window.renderSeferHaChinuchList !== 'function') {
+            if (pvMitzvotCard) pvMitzvotCard.style.display = 'none';
+            return;
+        }
+        if (PvState.scope === 'all' || !parashaHeb) {
+            pvMitzvotCard.style.display = 'none';
+            return;
+        }
+        const mitzvot = window.getMitzvotByParasha(parashaHeb);
+        if (!mitzvot || mitzvot.length === 0) {
+            pvMitzvotCard.style.display = 'none';
+            return;
+        }
+        const asehCount = mitzvot.filter(m => m.type === 'aseh').length;
+        const loCount = mitzvot.length - asehCount;
+        pvMitzvotCard.style.display = '';
+        pvMitzvotCard.classList.toggle('is-collapsed', pvMitzvotCollapsed);
+        pvMitzvotCard.innerHTML = `
+            <div class="tp-mitzvot-header">
+                <div class="tp-mitzvot-title">
+                    <i class="fa-solid fa-scale-balanced"></i>
+                    <span>ספר החינוך • מצוות בפרשת ${parashaHeb} (${mitzvot.length})</span>
+                    <div class="tp-mitzvot-summary-badges">
+                        ${asehCount > 0 ? `<span class="tp-mitzvah-badge is-aseh">${asehCount} עשה</span>` : ''}
+                        ${loCount > 0 ? `<span class="tp-mitzvah-badge is-lo-taaseh">${loCount} לא תעשה</span>` : ''}
+                    </div>
+                </div>
+                <button type="button" id="pv-mitzvot-toggle-btn" class="tp-chip-btn tp-chapter-summary-toggle" aria-expanded="${!pvMitzvotCollapsed}">
+                    <i class="fa-solid fa-chevron-${pvMitzvotCollapsed ? 'down' : 'up'}"></i>
+                    <span>${pvMitzvotCollapsed ? 'הצג מצוות' : 'הסתר מצוות'}</span>
+                </button>
+            </div>
+            <div id="pv-mitzvot-items-list" class="tp-mitzvot-items-list"></div>
+        `;
+        const listEl = pvMitzvotCard.querySelector('#pv-mitzvot-items-list');
+        window.renderSeferHaChinuchList(listEl, mitzvot, { withNikud: PvState.withNikud });
+        const toggleBtn = pvMitzvotCard.querySelector('#pv-mitzvot-toggle-btn');
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', () => {
+                pvMitzvotCollapsed = !pvMitzvotCollapsed;
+                renderParashaMitzvotCard(parashaHeb);
+            });
+        }
+    }
+
     // Expose render function
     window.renderParashotView = renderText;
 
@@ -8220,6 +8364,128 @@ function initParashotView() {
     syncPvControlsUI();
     renderText();
 }
+
+// Shared offline Sefer HaChinuch mitzvah list renderer (used in #tanakh-peshat-view and #parashot-view)
+window.renderSeferHaChinuchList = function(containerEl, mitzvotList, opts = {}) {
+    if (!containerEl) return;
+    const withNikud = opts.withNikud !== false;
+    const onJumpToChapter = typeof opts.onJumpToChapter === 'function' ? opts.onJumpToChapter : null;
+    const esc = s => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const stripN = s => String(s || '').replace(/[\u0591-\u05C7]/g, '');
+
+    if (!mitzvotList || mitzvotList.length === 0) {
+        containerEl.innerHTML = '<div style="padding: 0.75rem 0; font-size: 0.85rem; color: var(--text-muted);">לא נמצאו מצוות תואמות לחיפוש זה.</div>';
+        return;
+    }
+
+    containerEl.innerHTML = mitzvotList.map(m => {
+        const typeCls = m.type === 'aseh' ? 'is-aseh' : 'is-lo-taaseh';
+        const typeLabel = m.type === 'aseh' ? 'מצוות עשה' : 'לא תעשה';
+        const numHeb = typeof numberToHebrew === 'function' ? numberToHebrew(m.num) : String(m.num);
+        const titleTxt = withNikud ? m.title : stripN(m.title);
+        const jumpBtn = onJumpToChapter
+            ? `<button type="button" class="tp-chip-btn tp-mitzvah-jump-btn" data-m-book="${esc(m.bookHeb)}" data-m-chap="${m.chapter}" style="padding: 0.2rem 0.55rem; font-size: 0.76rem;" title="עבור אל ${esc(m.bookHeb)} פרק ${esc(typeof numberToHebrew === 'function' ? numberToHebrew(m.chapter) : m.chapter)}">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i> לפרק
+               </button>`
+            : '';
+
+        return `
+            <div class="tp-mitzvah-row" data-mitzvah-num="${m.num}">
+                <div class="tp-mitzvah-row-header">
+                    <div class="tp-mitzvah-row-main">
+                        <span class="tp-mitzvah-num">מצווה ${esc(numHeb)} (${m.num})</span>
+                        <span class="tp-mitzvah-title-text">${esc(titleTxt)}</span>
+                        <span class="tp-mitzvah-badge ${typeCls}">${typeLabel}</span>
+                        <span class="tp-mitzvah-ref-pill">${esc(m.sourceRefHeb)} • פרשת ${esc(m.parasha)}</span>
+                    </div>
+                    <div class="tp-mitzvah-row-actions">
+                        ${jumpBtn}
+                        <button type="button" class="tp-chip-btn tp-mitzvah-open-page-btn" data-m-page-num="${m.num}" style="padding: 0.2rem 0.55rem; font-size: 0.76rem;" title="פתח מצווה זו בדף ספר החינוך המלא">
+                            <i class="fa-solid fa-scale-balanced"></i> בדף המלא
+                        </button>
+                        <button type="button" class="tp-chip-btn tp-mitzvah-expand-btn" data-expand-num="${m.num}" aria-expanded="false" style="padding: 0.2rem 0.6rem; font-size: 0.76rem;">
+                            <i class="fa-solid fa-book-open"></i> <span>קרא בספר החינוך</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="tp-mitzvah-row-excerpt">${esc(m.excerpt)}</div>
+                <div class="tp-mitzvah-full-content" style="display: none;"></div>
+            </div>
+        `;
+    }).join('');
+
+    containerEl.querySelectorAll('.tp-mitzvah-expand-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const num = parseInt(btn.getAttribute('data-expand-num'), 10);
+            const row = btn.closest('.tp-mitzvah-row');
+            const bodyEl = row ? row.querySelector('.tp-mitzvah-full-content') : null;
+            const mObj = mitzvotList.find(x => x.num === num);
+            if (!row || !bodyEl || !mObj) return;
+
+            const isOpen = bodyEl.style.display !== 'none';
+            if (isOpen) {
+                bodyEl.style.display = 'none';
+                btn.setAttribute('aria-expanded', 'false');
+                btn.classList.remove('active');
+                btn.innerHTML = '<i class="fa-solid fa-book-open"></i> <span>קרא בספר החינוך</span>';
+                return;
+            }
+
+            btn.setAttribute('aria-expanded', 'true');
+            btn.classList.add('active');
+            btn.innerHTML = '<i class="fa-solid fa-chevron-up"></i> <span>סגור טקסט</span>';
+            bodyEl.style.display = 'block';
+
+            if (!bodyEl.getAttribute('data-loaded')) {
+                bodyEl.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem;">טוען את לשון ספר החינוך והביאור הפשוט...</div>';
+                const pOrig = window.loadMitzvahFullText(mObj);
+                const pSimple = typeof window.loadMitzvahSimpleText === 'function'
+                    ? window.loadMitzvahSimpleText(mObj).catch(() => [])
+                    : Promise.resolve([]);
+
+                Promise.all([pOrig, pSimple]).then(([origParas, simpleParas]) => {
+                    if (!origParas || origParas.length === 0) {
+                        bodyEl.innerHTML = '<div style="color: var(--text-muted);">לא נמצא טקסט זמין למצווה זו.</div>';
+                        return;
+                    }
+                    bodyEl.setAttribute('data-loaded', 'true');
+                    bodyEl.innerHTML = origParas.map((p, idx) => {
+                        const simpleTxt = Array.isArray(simpleParas) && simpleParas[idx] ? simpleParas[idx] : '';
+                        const simpleBox = simpleTxt
+                            ? `<div class="tp-mitzvah-inline-simple"><span class="tp-mitzvah-inline-simple-tag"><i class="fa-solid fa-lightbulb"></i> ביאור פשוט:</span>${esc(simpleTxt)}</div>`
+                            : '';
+                        return `<div class="tp-mitzvah-para-pair"><p class="tp-mitzvah-inline-orig">${esc(withNikud ? p : stripN(p))}</p>${simpleBox}</div>`;
+                    }).join('');
+                }).catch(() => {
+                    bodyEl.innerHTML = '<div style="color: #c0392b;">שגיאה בטעינת קובץ ספר החינוך המקומי.</div>';
+                });
+            }
+        });
+    });
+
+    containerEl.querySelectorAll('.tp-mitzvah-open-page-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const num = parseInt(btn.getAttribute('data-m-page-num'), 10);
+            if (typeof window.openMitzvahInSeferHaChinuch === 'function') {
+                window.openMitzvahInSeferHaChinuch(num);
+            }
+        });
+    });
+
+    if (onJumpToChapter) {
+        containerEl.querySelectorAll('.tp-mitzvah-jump-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetBook = btn.getAttribute('data-m-book');
+                const targetChap = parseInt(btn.getAttribute('data-m-chap'), 10);
+                onJumpToChapter(targetBook, targetChap);
+            });
+        });
+    }
+};
 
 // --- VIEW: TANAKH PESHAT (פשט תנ"ך) ---
 function initTanakhPeshatView() {
@@ -8254,6 +8520,9 @@ function initTanakhPeshatView() {
     const chapterTagsBar = document.getElementById('tp-chapter-tags-bar');
     const tagsBrowserPanel = document.getElementById('tp-tags-browser-panel');
     const chapterSummaryCard = document.getElementById('tp-chapter-summary-card');
+    const mitzvotCard = document.getElementById('tp-mitzvot-card');
+    const mitzvotBrowserBtn = document.getElementById('tp-mitzvot-browser-btn');
+    const mitzvotBrowserPanel = document.getElementById('tp-mitzvot-browser-panel');
     const startedBooksBtn = document.getElementById('tp-started-books-btn');
     const startedBooksCount = document.getElementById('tp-started-books-count');
     const startedBooksPopover = document.getElementById('tp-started-books-popover');
@@ -8294,6 +8563,11 @@ function initTanakhPeshatView() {
         focusMode: false,
         timelineCollapsed: false,
         summaryCollapsed: false,
+        mitzvotCollapsed: false,
+        mitzvotBrowserOpen: false,
+        mitzvotSearch: '',
+        mitzvotTypeFilter: 'all',
+        mitzvotBookFilter: 'all',
         searchQuery: '',
         selectedVerse: null,
         selectedTags: [],
@@ -8321,6 +8595,7 @@ function initTanakhPeshatView() {
                 if (['compact', 'normal', 'relaxed'].includes(saved.density)) TpState.density = saved.density;
                 if (typeof saved.timelineCollapsed === 'boolean') TpState.timelineCollapsed = saved.timelineCollapsed;
                 if (typeof saved.summaryCollapsed === 'boolean') TpState.summaryCollapsed = saved.summaryCollapsed;
+                if (typeof saved.mitzvotCollapsed === 'boolean') TpState.mitzvotCollapsed = saved.mitzvotCollapsed;
             }
         } catch (e) {}
     }
@@ -8339,7 +8614,8 @@ function initTanakhPeshatView() {
                 justified: TpState.justified,
                 density: TpState.density,
                 timelineCollapsed: TpState.timelineCollapsed,
-                summaryCollapsed: TpState.summaryCollapsed
+                summaryCollapsed: TpState.summaryCollapsed,
+                mitzvotCollapsed: TpState.mitzvotCollapsed
             }));
         } catch (e) {}
     }
@@ -9708,6 +9984,20 @@ function initTanakhPeshatView() {
         });
     }
 
+    if (mitzvotBrowserBtn) {
+        mitzvotBrowserBtn.addEventListener('click', () => {
+            TpState.mitzvotBrowserOpen = !TpState.mitzvotBrowserOpen;
+            mitzvotBrowserBtn.classList.toggle('active', TpState.mitzvotBrowserOpen);
+            mitzvotBrowserBtn.setAttribute('aria-pressed', TpState.mitzvotBrowserOpen ? 'true' : 'false');
+            if (mitzvotBrowserPanel) {
+                mitzvotBrowserPanel.style.display = TpState.mitzvotBrowserOpen ? 'block' : 'none';
+            }
+            if (TpState.mitzvotBrowserOpen) {
+                renderMitzvotBrowserPanel();
+            }
+        });
+    }
+
     // Event: Verse Numbers Checkbox
     if (showVerseNumbersCheck) {
         showVerseNumbersCheck.addEventListener('change', (e) => {
@@ -10247,6 +10537,166 @@ function initTanakhPeshatView() {
         }
     }
 
+    function renderChapterMitzvotCard() {
+        if (!mitzvotCard || typeof window.getMitzvotByChapter !== 'function' || typeof window.renderSeferHaChinuchList !== 'function') {
+            if (mitzvotCard) mitzvotCard.style.display = 'none';
+            return;
+        }
+        const mitzvot = window.getMitzvotByChapter(TpState.book, TpState.chapter);
+        if (!mitzvot || mitzvot.length === 0) {
+            mitzvotCard.style.display = 'none';
+            return;
+        }
+
+        const asehCount = mitzvot.filter(m => m.type === 'aseh').length;
+        const loCount = mitzvot.length - asehCount;
+        const isCollapsed = Boolean(TpState.mitzvotCollapsed);
+        const scopeLabel = TpState.chapter === 'all'
+            ? `ספר ${TpState.book}`
+            : `${TpState.book} פרק ${numberToHebrew(Number(TpState.chapter))}`;
+
+        mitzvotCard.style.display = '';
+        mitzvotCard.classList.toggle('is-collapsed', isCollapsed);
+        mitzvotCard.innerHTML = `
+            <div class="tp-mitzvot-header">
+                <div class="tp-mitzvot-title">
+                    <i class="fa-solid fa-scale-balanced"></i>
+                    <span>ספר החינוך • מצוות ב${tpEscapeHtml(scopeLabel)} (${mitzvot.length})</span>
+                    <div class="tp-mitzvot-summary-badges">
+                        ${asehCount > 0 ? `<span class="tp-mitzvah-badge is-aseh">${asehCount} עשה</span>` : ''}
+                        ${loCount > 0 ? `<span class="tp-mitzvah-badge is-lo-taaseh">${loCount} לא תעשה</span>` : ''}
+                    </div>
+                </div>
+                <button type="button" id="tp-mitzvot-toggle-btn" class="tp-chip-btn tp-chapter-summary-toggle" aria-expanded="${!isCollapsed}">
+                    <i class="fa-solid fa-chevron-${isCollapsed ? 'down' : 'up'}"></i>
+                    <span>${isCollapsed ? 'הצג מצוות' : 'הסתר מצוות'}</span>
+                </button>
+            </div>
+            <div id="tp-mitzvot-items-list" class="tp-mitzvot-items-list"></div>
+        `;
+
+        const listEl = mitzvotCard.querySelector('#tp-mitzvot-items-list');
+        window.renderSeferHaChinuchList(listEl, mitzvot, { withNikud: TpState.withNikud });
+
+        const toggleBtn = mitzvotCard.querySelector('#tp-mitzvot-toggle-btn');
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', () => {
+                TpState.mitzvotCollapsed = !TpState.mitzvotCollapsed;
+                saveDisplayPrefs();
+                renderChapterMitzvotCard();
+            });
+        }
+    }
+
+    function renderMitzvotBrowserPanel() {
+        if (!mitzvotBrowserPanel) return;
+        mitzvotBrowserPanel.style.display = TpState.mitzvotBrowserOpen ? 'block' : 'none';
+        if (!TpState.mitzvotBrowserOpen || !Array.isArray(window.SeferHaChinuchIndex)) return;
+
+        const stripN = s => String(s || '').replace(/[\u0591-\u05C7]/g, '');
+        const q = stripN(TpState.mitzvotSearch || '').trim();
+        const filtered = window.SeferHaChinuchIndex.filter(m => {
+            if (TpState.mitzvotTypeFilter !== 'all' && m.type !== TpState.mitzvotTypeFilter) return false;
+            if (TpState.mitzvotBookFilter !== 'all' && m.bookHeb !== TpState.mitzvotBookFilter) return false;
+            if (q) {
+                const hay = `${m.num} ${numberToHebrew(m.num)} ${stripN(m.title)} ${m.parasha} ${m.sourceRefHeb} ${m.excerpt}`;
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        const totalFiltered = filtered.length;
+        const maxShow = 60;
+        const shown = filtered.slice(0, maxShow);
+
+        mitzvotBrowserPanel.innerHTML = `
+            <div class="tp-tags-browser-header">
+                <div class="tp-tags-browser-title">
+                    <i class="fa-solid fa-scale-balanced" style="color: var(--accent-simple);"></i>
+                    <span>ספר החינוך — דפדוף וחיפוש בתרי״ג מצוות (${totalFiltered} תוצאות)</span>
+                </div>
+                <button type="button" id="tp-mitzvot-close-btn" class="tp-chip-btn" style="padding: 0.25rem 0.65rem; font-size: 0.8rem;">
+                    <i class="fa-solid fa-xmark"></i> סגור
+                </button>
+            </div>
+            <div class="tp-mitzvot-browser-controls">
+                <input type="text" id="tp-mitzvot-search-input" class="tp-mitzvot-search-input" placeholder="חיפוש לפי שם מצווה, פרשה, מספר או תוכן..." value="${tpEscapeHtml(TpState.mitzvotSearch)}">
+                <div class="tp-tags-scope-toggle" role="group" aria-label="סוג מצווה">
+                    <button type="button" class="tp-tags-scope-btn${TpState.mitzvotTypeFilter === 'all' ? ' active' : ''}" data-mtype="all">הכל (613)</button>
+                    <button type="button" class="tp-tags-scope-btn${TpState.mitzvotTypeFilter === 'aseh' ? ' active' : ''}" data-mtype="aseh">מצוות עשה</button>
+                    <button type="button" class="tp-tags-scope-btn${TpState.mitzvotTypeFilter === 'lo_taaseh' ? ' active' : ''}" data-mtype="lo_taaseh">לא תעשה</button>
+                </div>
+                <select id="tp-mitzvot-book-select" class="tp-mitzvot-book-select" aria-label="סינון לפי חומש">
+                    <option value="all"${TpState.mitzvotBookFilter === 'all' ? ' selected' : ''}>כל החומשים</option>
+                    <option value="בראשית"${TpState.mitzvotBookFilter === 'בראשית' ? ' selected' : ''}>בראשית</option>
+                    <option value="שמות"${TpState.mitzvotBookFilter === 'שמות' ? ' selected' : ''}>שמות</option>
+                    <option value="ויקרא"${TpState.mitzvotBookFilter === 'ויקרא' ? ' selected' : ''}>ויקרא</option>
+                    <option value="במדבר"${TpState.mitzvotBookFilter === 'במדבר' ? ' selected' : ''}>במדבר</option>
+                    <option value="דברים"${TpState.mitzvotBookFilter === 'דברים' ? ' selected' : ''}>דברים</option>
+                </select>
+            </div>
+            ${totalFiltered > maxShow ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.5rem;">מוצגות ${maxShow} המצוות הראשונות מתוך ${totalFiltered} — ניתן למקד בחיפוש או בסינון חומש.</div>` : ''}
+            <div id="tp-mitzvot-browser-results" class="tp-mitzvot-browser-results"></div>
+        `;
+
+        const resultsEl = mitzvotBrowserPanel.querySelector('#tp-mitzvot-browser-results');
+        window.renderSeferHaChinuchList(resultsEl, shown, {
+            withNikud: TpState.withNikud,
+            onJumpToChapter: (targetBook, targetChap) => {
+                TpState.book = targetBook;
+                if (bookSelect) bookSelect.value = targetBook;
+                updateChapterSelect();
+                TpState.chapter = targetChap;
+                if (chapterSelect) chapterSelect.value = String(targetChap);
+                TpState.addingCustomTag = false;
+                recordBookVisit(targetBook, targetChap, true);
+                renderView();
+                if (mitzvotCard) mitzvotCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        });
+
+        const searchEl = mitzvotBrowserPanel.querySelector('#tp-mitzvot-search-input');
+        if (searchEl) {
+            searchEl.addEventListener('input', (e) => {
+                const pos = e.target.selectionStart;
+                TpState.mitzvotSearch = e.target.value;
+                renderMitzvotBrowserPanel();
+                const nextInp = document.getElementById('tp-mitzvot-search-input');
+                if (nextInp) {
+                    nextInp.focus();
+                    if (typeof pos === 'number') nextInp.setSelectionRange(pos, pos);
+                }
+            });
+        }
+
+        mitzvotBrowserPanel.querySelectorAll('[data-mtype]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                TpState.mitzvotTypeFilter = btn.getAttribute('data-mtype');
+                renderMitzvotBrowserPanel();
+            });
+        });
+
+        const bookFilterEl = mitzvotBrowserPanel.querySelector('#tp-mitzvot-book-select');
+        if (bookFilterEl) {
+            bookFilterEl.addEventListener('change', () => {
+                TpState.mitzvotBookFilter = bookFilterEl.value;
+                renderMitzvotBrowserPanel();
+            });
+        }
+
+        const closeBtn = mitzvotBrowserPanel.querySelector('#tp-mitzvot-close-btn');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                TpState.mitzvotBrowserOpen = false;
+                if (mitzvotBrowserBtn) {
+                    mitzvotBrowserBtn.classList.remove('active');
+                    mitzvotBrowserBtn.setAttribute('aria-pressed', 'false');
+                }
+                mitzvotBrowserPanel.style.display = 'none';
+            });
+        }
+    }
+
     // Main Render Function
     function renderView() {
         if (!State.tanakhVerses || State.tanakhVerses.length === 0) {
@@ -10265,8 +10715,12 @@ function initTanakhPeshatView() {
         renderStatsRibbon(verses.length, allBookVerses.length);
         renderChapterTagsBar();
         renderChapterSummaryCard();
+        renderChapterMitzvotCard();
         if (TpState.tagsBrowserOpen) {
             renderTagsBrowserPanel();
+        }
+        if (TpState.mitzvotBrowserOpen) {
+            renderMitzvotBrowserPanel();
         }
         renderTimelinePanel();
 
@@ -10655,11 +11109,1237 @@ function initTanakhPeshatView() {
     // Expose render function for external calls (like nav clicks)
     window.renderTanakhPeshatView = renderView;
 
+    window.openTanakhPeshatAt = function(targetBook, targetChap) {
+        if (targetBook && canonicalBooksMap.has(targetBook)) {
+            TpState.book = targetBook;
+            if (bookSelect) bookSelect.value = targetBook;
+            updateChapterSelect();
+            const chapVal = targetChap === 'all' ? 'all' : (parseInt(targetChap, 10) || 1);
+            TpState.chapter = chapVal;
+            if (chapterSelect) chapterSelect.value = String(chapVal);
+            TpState.addingCustomTag = false;
+            recordBookVisit(TpState.book, TpState.chapter, true);
+        }
+        const navBtn = document.querySelector('.nav-link[data-target="tanakh-peshat-view"]');
+        if (navBtn) navBtn.click();
+        else renderView();
+    };
+
     // Initial setup
     syncControlsUI();
     updateChapterSelect();
     renderView();
 }
+
+// --- VIEW: DEDICATED SEFER HACHINUCH PAGE (613 MITZVOT + SIMPLE EXPLANATION) ---
+function initSeferHaChinuchView() {
+    const viewSection = document.getElementById('sefer-hachinuch-view');
+    const bookSelect = document.getElementById('sh-book-select');
+    const parashaSelect = document.getElementById('sh-parasha-select');
+    const mitzvahSelect = document.getElementById('sh-mitzvah-select');
+    const prevBtn = document.getElementById('sh-prev-btn');
+    const nextBtn = document.getElementById('sh-next-btn');
+    const markReadBtn = document.getElementById('sh-mark-read-btn');
+    const searchInput = document.getElementById('sh-search-input');
+    const searchClearBtn = document.getElementById('sh-search-clear-btn');
+    const pillsBox = document.getElementById('sh-pills-box');
+    const layoutAlignedBtn = document.getElementById('sh-layout-aligned');
+    const layoutStackedBtn = document.getElementById('sh-layout-stacked');
+    const toggleOrigBtn = document.getElementById('sh-toggle-orig');
+    const toggleSimpleBtn = document.getElementById('sh-toggle-simple');
+    const typeAllBtn = document.getElementById('sh-type-all');
+    const typeAsehBtn = document.getElementById('sh-type-aseh');
+    const typeLoBtn = document.getElementById('sh-type-lo');
+    const nikudWithBtn = document.getElementById('sh-nikud-with');
+    const nikudWithoutBtn = document.getElementById('sh-nikud-without');
+    const boldBtn = document.getElementById('sh-bold-btn');
+    const fontDecBtn = document.getElementById('sh-font-dec');
+    const fontIncBtn = document.getElementById('sh-font-inc');
+    const fontSizeVal = document.getElementById('sh-font-size-val');
+    const focusBtn = document.getElementById('sh-focus-btn');
+    const focusText = document.getElementById('sh-focus-text');
+    const copyBtn = document.getElementById('sh-copy-btn');
+    const mitzvahBanner = document.getElementById('sh-mitzvah-banner');
+    const readerContent = document.getElementById('sh-reader-content');
+
+    if (!viewSection || !mitzvahSelect || !readerContent) return;
+
+    const SH_PREFS_KEY = 'sefer_hachinuch_display_prefs';
+    const SH_READ_KEY = 'sefer_hachinuch_read_mitzvot';
+    const SH_LAST_KEY = 'sefer_hachinuch_last_mitzvah';
+
+    const ShState = {
+        bookFilter: 'all',
+        parashaFilter: 'all',
+        typeFilter: 'all', // 'all' | 'aseh' | 'lo_taaseh'
+        searchQuery: '',
+        currentNum: 1,
+        layout: 'aligned', // 'aligned' | 'stacked'
+        showOrig: true,
+        showSimple: true,
+        withNikud: true,
+        fontSize: 19,
+        isBold: false,
+        focusMode: false
+    };
+
+    const esc = s => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const stripN = s => String(s || '').replace(/[\u0591-\u05C7]/g, '');
+
+    function loadShPrefs() {
+        try {
+            const raw = localStorage.getItem(SH_PREFS_KEY);
+            if (raw) {
+                const s = JSON.parse(raw);
+                if (['aligned', 'stacked'].includes(s.layout)) ShState.layout = s.layout;
+                if (typeof s.showOrig === 'boolean') ShState.showOrig = s.showOrig;
+                if (typeof s.showSimple === 'boolean') ShState.showSimple = s.showSimple;
+                if (typeof s.withNikud === 'boolean') ShState.withNikud = s.withNikud;
+                if (typeof s.fontSize === 'number' && s.fontSize >= 14 && s.fontSize <= 34) ShState.fontSize = s.fontSize;
+                if (typeof s.isBold === 'boolean') ShState.isBold = s.isBold;
+            }
+        } catch (e) {}
+        try {
+            const last = parseInt(localStorage.getItem(SH_LAST_KEY), 10);
+            if (!isNaN(last) && last >= 1 && last <= 613) {
+                ShState.currentNum = last;
+            }
+        } catch (e) {}
+    }
+
+    function saveShPrefs() {
+        try {
+            localStorage.setItem(SH_PREFS_KEY, JSON.stringify({
+                layout: ShState.layout,
+                showOrig: ShState.showOrig,
+                showSimple: ShState.showSimple,
+                withNikud: ShState.withNikud,
+                fontSize: ShState.fontSize,
+                isBold: ShState.isBold
+            }));
+        } catch (e) {}
+    }
+
+    function saveShLast() {
+        try {
+            localStorage.setItem(SH_LAST_KEY, String(ShState.currentNum));
+        } catch (e) {}
+    }
+
+    function getReadMap() {
+        try {
+            const raw = localStorage.getItem(SH_READ_KEY);
+            const p = raw ? JSON.parse(raw) : {};
+            return p && typeof p === 'object' ? p : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function isMitzvahRead(num) {
+        return !!getReadMap()[String(num)];
+    }
+
+    function toggleMitzvahRead(num) {
+        const m = getReadMap();
+        const k = String(num);
+        if (m[k]) delete m[k];
+        else m[k] = true;
+        try {
+            localStorage.setItem(SH_READ_KEY, JSON.stringify(m));
+        } catch (e) {}
+        return !!m[k];
+    }
+
+    function getSectionLabel(paraIdx, totalParas, plainText) {
+        if (paraIdx === 0) return 'הגדרת המצווה ומקורה';
+        const head = stripN(plainText || '').slice(0, 65);
+        if (head.includes('משרש') || head.includes('שרש') || head.includes('שורש')) return 'משורשי המצווה';
+        if (head.includes('מדינ') || head.includes('דינ')) return 'מדיני המצווה';
+        if (head.includes('נוהגת')) return 'זמן, מקום והחיוב';
+        if (paraIdx === totalParas - 1) return 'תחולה והלכה למעשה';
+        return `סעיף ${numberToHebrew(paraIdx + 1)}`;
+    }
+
+    function getFilteredMitzvot() {
+        const all = Array.isArray(window.SeferHaChinuchIndex) ? window.SeferHaChinuchIndex : [];
+        const q = stripN(ShState.searchQuery || '').trim();
+        return all.filter(m => {
+            if (ShState.bookFilter !== 'all' && m.bookHeb !== ShState.bookFilter) return false;
+            if (ShState.parashaFilter !== 'all' && m.parasha !== ShState.parashaFilter) return false;
+            if (ShState.typeFilter !== 'all' && m.type !== ShState.typeFilter) return false;
+            if (q) {
+                const hay = `${m.num} ${numberToHebrew(m.num)} ${stripN(m.title)} ${m.parasha} ${m.sourceRefHeb} ${m.excerpt}`;
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }
+
+    function populateParashaSelect() {
+        if (!parashaSelect) return;
+        const all = Array.isArray(window.SeferHaChinuchIndex) ? window.SeferHaChinuchIndex : [];
+        const seen = [];
+        all.forEach(m => {
+            if (ShState.bookFilter !== 'all' && m.bookHeb !== ShState.bookFilter) return;
+            if (!seen.includes(m.parasha)) seen.push(m.parasha);
+        });
+        parashaSelect.innerHTML = `<option value="all">כל הפרשות (${seen.length})</option>` +
+            seen.map(p => `<option value="${esc(p)}"${ShState.parashaFilter === p ? ' selected' : ''}>פרשת ${esc(p)}</option>`).join('');
+        if (ShState.parashaFilter !== 'all' && !seen.includes(ShState.parashaFilter)) {
+            ShState.parashaFilter = 'all';
+            parashaSelect.value = 'all';
+        }
+    }
+
+    function populateMitzvahSelect(filtered) {
+        if (!mitzvahSelect) return;
+        if (!filtered || filtered.length === 0) {
+            mitzvahSelect.innerHTML = '<option value="">לא נמצאו מצוות</option>';
+            return;
+        }
+        if (!filtered.some(m => m.num === ShState.currentNum)) {
+            ShState.currentNum = filtered[0].num;
+            saveShLast();
+        }
+        mitzvahSelect.innerHTML = filtered.map(m => {
+            const numH = numberToHebrew(m.num);
+            const t = ShState.withNikud ? m.title : stripN(m.title);
+            const readTick = isMitzvahRead(m.num) ? ' ✓' : '';
+            return `<option value="${m.num}"${m.num === ShState.currentNum ? ' selected' : ''}>${esc(numH)} (${m.num}) — ${esc(t)}${readTick}</option>`;
+        }).join('');
+    }
+
+    function renderShPills(filtered) {
+        if (!pillsBox) return;
+        const all = Array.isArray(window.SeferHaChinuchIndex) ? window.SeferHaChinuchIndex : [];
+        const readMap = getReadMap();
+        const totalRead = all.filter(m => readMap[String(m.num)]).length;
+        const pct = all.length > 0 ? Math.round((totalRead / all.length) * 100) : 0;
+
+        // Show pills for current Parasha (if <= 60 filtered, show all filtered; else show mitzvot of active mitzvah's Parasha)
+        const activeObj = all.find(m => m.num === ShState.currentNum) || filtered[0];
+        let pillPool = filtered;
+        let poolLabel = `מצוות מסוננות (${filtered.length})`;
+        if (filtered.length > 65 && activeObj) {
+            pillPool = filtered.filter(m => m.parasha === activeObj.parasha);
+            poolLabel = `מצוות בפרשת ${activeObj.parasha} (${pillPool.length})`;
+        }
+
+        const pillsHtml = pillPool.map(m => {
+            const read = !!readMap[String(m.num)];
+            const active = m.num === ShState.currentNum;
+            const classes = ['tp-ch-pill'];
+            if (read) classes.push('completed');
+            if (active) classes.push('active');
+            return `<button type="button" class="${classes.join(' ')}" data-sh-num="${m.num}" title="מצווה ${esc(numberToHebrew(m.num))} (${m.num}): ${esc(stripN(m.title))}">
+                <span>${esc(numberToHebrew(m.num))}</span>
+                ${read ? '<i class="fa-solid fa-check" style="font-size: 0.7rem; margin-right: 0.2rem;"></i>' : ''}
+            </button>`;
+        }).join('');
+
+        pillsBox.innerHTML = `
+            <div class="tp-chapter-pills-header">
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <i class="fa-solid fa-scale-balanced" style="color: #27ae60;"></i>
+                    <strong style="color: var(--text-primary);">התקדמות בתרי״ג מצוות (${esc(poolLabel)}):</strong>
+                    <span style="background: rgba(39, 174, 96, 0.15); color: #27ae60; border: 1px solid #27ae60; padding: 0.15rem 0.6rem; border-radius: 12px; font-weight: bold; font-size: 0.8rem;">
+                        נלמדו ${totalRead} מתוך ${all.length} (${pct}%)
+                    </span>
+                </div>
+                <div class="tp-progress-bar-wrap" title="${pct}% נלמדו">
+                    <div class="tp-progress-bar-fill" style="width: ${pct}%;"></div>
+                </div>
+            </div>
+            <div class="tp-chapter-pills-list">${pillsHtml}</div>
+        `;
+
+        pillsBox.querySelectorAll('[data-sh-num]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const n = parseInt(btn.getAttribute('data-sh-num'), 10);
+                if (!isNaN(n)) {
+                    ShState.currentNum = n;
+                    saveShLast();
+                    renderShView();
+                }
+            });
+        });
+    }
+
+    function syncShControls() {
+        if (layoutAlignedBtn) layoutAlignedBtn.classList.toggle('active', ShState.layout === 'aligned');
+        if (layoutStackedBtn) layoutStackedBtn.classList.toggle('active', ShState.layout === 'stacked');
+
+        const setLayerUI = (btn, on) => {
+            if (!btn) return;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            const st = btn.querySelector('.tp-layer-state');
+            if (st) st.textContent = on ? 'מוצג' : 'מוסתר';
+        };
+        setLayerUI(toggleOrigBtn, ShState.showOrig);
+        setLayerUI(toggleSimpleBtn, ShState.showSimple);
+
+        if (typeAllBtn) typeAllBtn.classList.toggle('active', ShState.typeFilter === 'all');
+        if (typeAsehBtn) typeAsehBtn.classList.toggle('active', ShState.typeFilter === 'aseh');
+        if (typeLoBtn) typeLoBtn.classList.toggle('active', ShState.typeFilter === 'lo_taaseh');
+
+        if (nikudWithBtn) nikudWithBtn.classList.toggle('active', ShState.withNikud);
+        if (nikudWithoutBtn) nikudWithoutBtn.classList.toggle('active', !ShState.withNikud);
+
+        if (boldBtn) {
+            boldBtn.classList.toggle('active', ShState.isBold);
+            boldBtn.setAttribute('aria-pressed', ShState.isBold ? 'true' : 'false');
+        }
+        if (fontSizeVal) fontSizeVal.textContent = String(ShState.fontSize);
+        if (readerContent) {
+            readerContent.style.fontSize = `${ShState.fontSize}px`;
+            readerContent.classList.toggle('sh-bold', ShState.isBold);
+        }
+        if (focusBtn) {
+            focusBtn.classList.toggle('active', ShState.focusMode);
+            focusBtn.setAttribute('aria-pressed', ShState.focusMode ? 'true' : 'false');
+        }
+        if (focusText) focusText.textContent = ShState.focusMode ? 'צא מקריאה נקייה' : 'קריאה נקייה';
+        viewSection.classList.toggle('tp-focus-mode', ShState.focusMode);
+
+        if (markReadBtn) {
+            const read = isMitzvahRead(ShState.currentNum);
+            markReadBtn.classList.toggle('read', read);
+            markReadBtn.classList.toggle('unread', !read);
+            markReadBtn.innerHTML = read
+                ? '<i class="fa-solid fa-circle-check"></i> <span>נלמדה ✓ (בטל)</span>'
+                : '<i class="fa-regular fa-circle-check"></i> <span>למדתי מצווה זו</span>';
+        }
+    }
+
+    function renderShView() {
+        const filtered = getFilteredMitzvot();
+        populateMitzvahSelect(filtered);
+        syncShControls();
+        renderShPills(filtered);
+
+        if (!filtered || filtered.length === 0) {
+            if (mitzvahBanner) mitzvahBanner.style.display = 'none';
+            readerContent.innerHTML = '<div class="tp-notice-box">לא נמצאו מצוות תואמות לסינון או לחיפוש הנוכחי.</div>';
+            return;
+        }
+
+        const m = filtered.find(x => x.num === ShState.currentNum) || filtered[0];
+        const numHeb = numberToHebrew(m.num);
+        const typeCls = m.type === 'aseh' ? 'is-aseh' : 'is-lo-taaseh';
+        const typeLabel = m.type === 'aseh' ? 'מצוות עשה' : 'מצוות לא תעשה';
+        const titleDisplay = ShState.withNikud ? m.title : stripN(m.title);
+
+        if (mitzvahBanner) {
+            mitzvahBanner.style.display = '';
+            mitzvahBanner.innerHTML = `
+                <div class="sh-banner-main">
+                    <div class="sh-banner-title-row">
+                        <span class="sh-banner-num">מצווה ${esc(numHeb)} (${m.num})</span>
+                        <h3 class="sh-banner-title">${esc(titleDisplay)}</h3>
+                        <span class="tp-mitzvah-badge ${typeCls}">${typeLabel}</span>
+                    </div>
+                    <div class="sh-banner-meta">
+                        <span><i class="fa-solid fa-book"></i> חומש ${esc(m.bookHeb)}</span>
+                        <span>•</span>
+                        <span><i class="fa-solid fa-scroll"></i> פרשת ${esc(m.parasha)}</span>
+                        <span>•</span>
+                        <span><i class="fa-solid fa-bookmark"></i> מקור: ${esc(m.sourceRefHeb)}</span>
+                    </div>
+                </div>
+                <button type="button" id="sh-open-in-tanakh-btn" class="tp-chip-btn" title="פתח פרק זה במסך פשט תנ״ך">
+                    <i class="fa-solid fa-book-open-reader"></i> <span>פתח בפשט תנ״ך (${esc(m.bookHeb)} פרק ${esc(numberToHebrew(m.chapter))})</span>
+                </button>
+            `;
+            const openBtn = mitzvahBanner.querySelector('#sh-open-in-tanakh-btn');
+            if (openBtn) {
+                openBtn.addEventListener('click', () => {
+                    if (typeof window.openTanakhPeshatAt === 'function') {
+                        window.openTanakhPeshatAt(m.bookHeb, m.chapter);
+                    }
+                });
+            }
+        }
+
+        const renderTargetNum = m.num;
+        readerContent.innerHTML = '<div style="text-align: center; padding: 2rem; color: var(--text-muted);">טוען את לשון ספר החינוך והביאור הפשוט...</div>';
+
+        const pOrig = window.loadMitzvahFullText(m);
+        const pSimple = typeof window.loadMitzvahSimpleText === 'function'
+            ? window.loadMitzvahSimpleText(m).catch(() => [])
+            : Promise.resolve([]);
+
+        Promise.all([pOrig, pSimple]).then(([origParas, simpleParas]) => {
+            if (ShState.currentNum !== renderTargetNum) return;
+            if (!origParas || origParas.length === 0) {
+                readerContent.innerHTML = '<div class="tp-notice-box">לא נמצא טקסט למצווה זו.</div>';
+                return;
+            }
+
+            const showO = ShState.showOrig;
+            const showS = ShState.showSimple;
+            const totalP = origParas.length;
+
+            if (ShState.layout === 'aligned') {
+                const colsCls = (showO && showS) ? 'cols-2' : 'cols-1';
+                const hdrHtml = `
+                    <div class="sh-aligned-header ${colsCls}">
+                        ${showO ? '<div><i class="fa-solid fa-book-open"></i> לשון ספר החינוך (מקור)</div>' : ''}
+                        ${showS ? '<div><i class="fa-solid fa-lightbulb"></i> ביאור פשוט (עברית בהירה)</div>' : ''}
+                    </div>
+                `;
+                const rowsHtml = origParas.map((p, i) => {
+                    const secLabel = getSectionLabel(i, totalP, p);
+                    const oTxt = ShState.withNikud ? p : stripN(p);
+                    const sTxt = (Array.isArray(simpleParas) && simpleParas[i]) ? simpleParas[i] : '';
+                    return `
+                        <div class="sh-aligned-row ${colsCls}">
+                            ${showO ? `<div class="sh-orig-cell"><span class="sh-section-chip">${esc(secLabel)}</span><div>${esc(oTxt)}</div></div>` : ''}
+                            ${showS ? `<div class="sh-simple-cell"><span class="sh-section-chip is-simple"><i class="fa-solid fa-lightbulb"></i> ביאור פשוט • ${esc(secLabel)}</span><div>${esc(sTxt || '—')}</div></div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+                readerContent.innerHTML = `<div class="sh-aligned-table">${hdrHtml}${rowsHtml}</div>`;
+            } else {
+                const cardsHtml = origParas.map((p, i) => {
+                    const secLabel = getSectionLabel(i, totalP, p);
+                    const oTxt = ShState.withNikud ? p : stripN(p);
+                    const sTxt = (Array.isArray(simpleParas) && simpleParas[i]) ? simpleParas[i] : '';
+                    return `
+                        <div class="sh-stacked-card">
+                            ${showO ? `<div class="sh-orig-cell"><span class="sh-section-chip">${esc(secLabel)}</span><div>${esc(oTxt)}</div></div>` : ''}
+                            ${showS ? `<div class="sh-simple-cell"><span class="sh-section-chip is-simple"><i class="fa-solid fa-lightbulb"></i> ביאור פשוט</span><div>${esc(sTxt || '—')}</div></div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+                readerContent.innerHTML = `<div class="sh-stacked-list">${cardsHtml}</div>`;
+            }
+        }).catch(() => {
+            if (ShState.currentNum === renderTargetNum) {
+                readerContent.innerHTML = '<div class="tp-notice-box">שגיאה בטעינת קובצי ספר החינוך המקומיים.</div>';
+            }
+        });
+    }
+
+    // Bind events
+    if (bookSelect) {
+        bookSelect.addEventListener('change', () => {
+            ShState.bookFilter = bookSelect.value;
+            ShState.parashaFilter = 'all';
+            populateParashaSelect();
+            renderShView();
+        });
+    }
+    if (parashaSelect) {
+        parashaSelect.addEventListener('change', () => {
+            ShState.parashaFilter = parashaSelect.value;
+            renderShView();
+        });
+    }
+    if (mitzvahSelect) {
+        mitzvahSelect.addEventListener('change', () => {
+            const val = parseInt(mitzvahSelect.value, 10);
+            if (!isNaN(val)) {
+                ShState.currentNum = val;
+                saveShLast();
+                renderShView();
+            }
+        });
+    }
+    if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+            const filtered = getFilteredMitzvot();
+            if (filtered.length === 0) return;
+            const idx = filtered.findIndex(m => m.num === ShState.currentNum);
+            const nextIdx = idx > 0 ? idx - 1 : filtered.length - 1;
+            ShState.currentNum = filtered[nextIdx].num;
+            saveShLast();
+            renderShView();
+        });
+    }
+    if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+            const filtered = getFilteredMitzvot();
+            if (filtered.length === 0) return;
+            const idx = filtered.findIndex(m => m.num === ShState.currentNum);
+            const nextIdx = (idx >= 0 && idx < filtered.length - 1) ? idx + 1 : 0;
+            ShState.currentNum = filtered[nextIdx].num;
+            saveShLast();
+            renderShView();
+        });
+    }
+    if (markReadBtn) {
+        markReadBtn.addEventListener('click', () => {
+            toggleMitzvahRead(ShState.currentNum);
+            renderShView();
+        });
+    }
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            ShState.searchQuery = searchInput.value;
+            if (searchClearBtn) searchClearBtn.style.display = ShState.searchQuery ? 'inline-block' : 'none';
+            renderShView();
+        });
+    }
+    if (searchClearBtn) {
+        searchClearBtn.addEventListener('click', () => {
+            ShState.searchQuery = '';
+            if (searchInput) searchInput.value = '';
+            searchClearBtn.style.display = 'none';
+            renderShView();
+        });
+    }
+    if (layoutAlignedBtn) layoutAlignedBtn.addEventListener('click', () => { ShState.layout = 'aligned'; saveShPrefs(); renderShView(); });
+    if (layoutStackedBtn) layoutStackedBtn.addEventListener('click', () => { ShState.layout = 'stacked'; saveShPrefs(); renderShView(); });
+
+    if (toggleOrigBtn) {
+        toggleOrigBtn.addEventListener('click', () => {
+            if (ShState.showOrig && !ShState.showSimple) ShState.showSimple = true;
+            ShState.showOrig = !ShState.showOrig;
+            saveShPrefs();
+            renderShView();
+        });
+    }
+    if (toggleSimpleBtn) {
+        toggleSimpleBtn.addEventListener('click', () => {
+            if (ShState.showSimple && !ShState.showOrig) ShState.showOrig = true;
+            ShState.showSimple = !ShState.showSimple;
+            saveShPrefs();
+            renderShView();
+        });
+    }
+
+    if (typeAllBtn) typeAllBtn.addEventListener('click', () => { ShState.typeFilter = 'all'; renderShView(); });
+    if (typeAsehBtn) typeAsehBtn.addEventListener('click', () => { ShState.typeFilter = 'aseh'; renderShView(); });
+    if (typeLoBtn) typeLoBtn.addEventListener('click', () => { ShState.typeFilter = 'lo_taaseh'; renderShView(); });
+
+    if (nikudWithBtn) nikudWithBtn.addEventListener('click', () => { ShState.withNikud = true; saveShPrefs(); renderShView(); });
+    if (nikudWithoutBtn) nikudWithoutBtn.addEventListener('click', () => { ShState.withNikud = false; saveShPrefs(); renderShView(); });
+
+    if (boldBtn) boldBtn.addEventListener('click', () => { ShState.isBold = !ShState.isBold; saveShPrefs(); syncShControls(); });
+    if (fontDecBtn) fontDecBtn.addEventListener('click', () => { if (ShState.fontSize > 14) { ShState.fontSize -= 2; saveShPrefs(); syncShControls(); } });
+    if (fontIncBtn) fontIncBtn.addEventListener('click', () => { if (ShState.fontSize < 34) { ShState.fontSize += 2; saveShPrefs(); syncShControls(); } });
+    if (focusBtn) focusBtn.addEventListener('click', () => { ShState.focusMode = !ShState.focusMode; syncShControls(); });
+
+    if (copyBtn) {
+        copyBtn.addEventListener('click', () => {
+            const all = Array.isArray(window.SeferHaChinuchIndex) ? window.SeferHaChinuchIndex : [];
+            const m = all.find(x => x.num === ShState.currentNum);
+            if (!m) return;
+            Promise.all([
+                window.loadMitzvahFullText(m),
+                typeof window.loadMitzvahSimpleText === 'function' ? window.loadMitzvahSimpleText(m).catch(() => []) : Promise.resolve([])
+            ]).then(([orig, simp]) => {
+                const lines = [`מצווה ${numberToHebrew(m.num)} (${m.num}) — ${m.title} (${m.sourceRefHeb}, פרשת ${m.parasha})`];
+                orig.forEach((p, i) => {
+                    lines.push('');
+                    lines.push(ShState.withNikud ? p : stripN(p));
+                    if (simp[i]) lines.push(`[ביאור פשוט]: ${simp[i]}`);
+                });
+                window.copyPlainText(lines.join('\n'), copyBtn);
+            });
+        });
+    }
+
+    window.renderSeferHaChinuchView = renderShView;
+    window.openMitzvahInSeferHaChinuch = function(num) {
+        const parsed = parseInt(num, 10);
+        if (!isNaN(parsed) && parsed >= 1 && parsed <= 613) {
+            ShState.bookFilter = 'all';
+            ShState.parashaFilter = 'all';
+            ShState.typeFilter = 'all';
+            ShState.searchQuery = '';
+            if (bookSelect) bookSelect.value = 'all';
+            populateParashaSelect();
+            if (searchInput) searchInput.value = '';
+            if (searchClearBtn) searchClearBtn.style.display = 'none';
+            ShState.currentNum = parsed;
+            saveShLast();
+        }
+        const navBtn = document.querySelector('.nav-link[data-target="sefer-hachinuch-view"]');
+        if (navBtn) navBtn.click();
+        else renderShView();
+    };
+
+    loadShPrefs();
+    populateParashaSelect();
+    renderShView();
+}
+
+// --- VIEWS: PHASE B DEDICATED OFFLINE BOOKS (ZOHAR, MUSAR, HASIDUT) ---
+function initPhaseBBookViews() {
+    const catalog = Array.isArray(window.PhaseBBooksCatalog) ? window.PhaseBBooksCatalog : [];
+    const viewRenderers = {};
+
+    const esc = s => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const stripN = s => String(s || '').replace(/[\u0591-\u05C7]/g, '');
+
+    catalog.forEach(meta => {
+        const viewId = `book-${meta.id}-view`;
+        const section = document.getElementById(viewId);
+        if (!section) return;
+
+        const PREF_KEY = `offline_book_prefs_${meta.id}`;
+        const READ_KEY = `offline_book_read_${meta.id}`;
+        const POS_KEY = `offline_book_pos_${meta.id}`;
+
+        const BState = {
+            partId: meta.id === 'zohar' ? ((meta.parts && meta.parts[0] && meta.parts[0].partId) || 'intro') : '',
+            groupFilter: 'all',
+            chapIdx: 0,
+            layout: 'aligned',
+            showOrig: true,
+            showTrans: Boolean(meta.hasTranslation),
+            showSimple: true,
+            withNikud: true,
+            fontSize: 20,
+            isBold: false,
+            focusMode: false,
+            searchQuery: ''
+        };
+
+        try {
+            const sp = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+            if (sp && typeof sp === 'object') {
+                if (['aligned', 'stacked'].includes(sp.layout)) BState.layout = sp.layout;
+                if (typeof sp.showOrig === 'boolean') BState.showOrig = sp.showOrig;
+                if (typeof sp.showTrans === 'boolean') BState.showTrans = sp.showTrans;
+                if (typeof sp.showSimple === 'boolean') BState.showSimple = sp.showSimple;
+                if (typeof sp.withNikud === 'boolean') BState.withNikud = sp.withNikud;
+                if (typeof sp.fontSize === 'number' && sp.fontSize >= 14 && sp.fontSize <= 34) BState.fontSize = sp.fontSize;
+                if (typeof sp.isBold === 'boolean') BState.isBold = sp.isBold;
+            }
+            const pos = JSON.parse(localStorage.getItem(POS_KEY) || '{}');
+            if (pos && typeof pos === 'object') {
+                if (meta.id === 'zohar' && pos.partId) BState.partId = pos.partId;
+                if (typeof pos.chapIdx === 'number' && pos.chapIdx >= 0) BState.chapIdx = pos.chapIdx;
+                if (typeof pos.groupFilter === 'string') BState.groupFilter = pos.groupFilter;
+            }
+        } catch (e) {}
+
+        const savePrefs = () => {
+            try {
+                localStorage.setItem(PREF_KEY, JSON.stringify({
+                    layout: BState.layout,
+                    showOrig: BState.showOrig,
+                    showTrans: BState.showTrans,
+                    showSimple: BState.showSimple,
+                    withNikud: BState.withNikud,
+                    fontSize: BState.fontSize,
+                    isBold: BState.isBold
+                }));
+            } catch (e) {}
+        };
+
+        const savePos = () => {
+            try {
+                localStorage.setItem(POS_KEY, JSON.stringify({
+                    partId: BState.partId,
+                    groupFilter: BState.groupFilter,
+                    chapIdx: BState.chapIdx
+                }));
+            } catch (e) {}
+        };
+
+        const getReadMap = () => {
+            try {
+                return JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {};
+            } catch (e) {
+                return {};
+            }
+        };
+
+        const isChapRead = (chapId) => !!getReadMap()[chapId];
+        const toggleChapRead = (chapId) => {
+            const m = getReadMap();
+            if (m[chapId]) delete m[chapId];
+            else m[chapId] = true;
+            try { localStorage.setItem(READ_KEY, JSON.stringify(m)); } catch (e) {}
+        };
+
+        const zoharPartSelectHtml = meta.id === 'zohar'
+            ? `<div style="display: flex; align-items: center; gap: 0.45rem;">
+                    <label for="ob-part-${meta.id}" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-book"></i> כרך:</label>
+                    <select id="ob-part-${meta.id}" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.96rem; cursor: pointer;">
+                        ${(meta.parts || []).map(p => `<option value="${esc(p.partId)}"${p.partId === BState.partId ? ' selected' : ''}>${esc(p.titleHeb)} (${p.chapterCount})</option>`).join('')}
+                    </select>
+               </div>`
+            : `<div style="display: flex; align-items: center; gap: 0.45rem;">
+                    <label for="ob-group-${meta.id}" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-layer-group"></i> חלק:</label>
+                    <select id="ob-group-${meta.id}" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.96rem; cursor: pointer; max-width: 220px;">
+                        <option value="all">כל החלקים</option>
+                    </select>
+               </div>`;
+
+        const bookControlsHtml = meta.hasTranslation
+            ? `<div class="tp-seg-group" role="group" aria-label="פריסה">
+                    <button type="button" id="ob-lay-aligned-${meta.id}" class="tp-seg-btn active"><i class="fa-solid fa-table-columns"></i> טורים מיושרים</button>
+                    <button type="button" id="ob-lay-stacked-${meta.id}" class="tp-seg-btn"><i class="fa-solid fa-bars"></i> רצף</button>
+               </div>
+               <div class="tp-layer-group" role="group" aria-label="שכבות">
+                    <button type="button" id="ob-tog-orig-${meta.id}" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true"><span>לשון הזוהר</span> <span class="tp-layer-state">מוצג</span></button>
+                    <button type="button" id="ob-tog-trans-${meta.id}" class="tp-layer-btn tp-layer-trans active" aria-pressed="true"><span>תרגום לעברית</span> <span class="tp-layer-state">מוצג</span></button>
+                    <button type="button" id="ob-tog-simple-${meta.id}" class="tp-layer-btn tp-layer-simple active" aria-pressed="true"><span>ביאור פשוט</span> <span class="tp-layer-state">מוצג</span></button>
+               </div>`
+            : `<div class="tp-seg-group" role="group" aria-label="פריסה">
+                    <button type="button" id="ob-lay-aligned-${meta.id}" class="tp-seg-btn active"><i class="fa-solid fa-table-columns"></i> טורים מיושרים</button>
+                    <button type="button" id="ob-lay-stacked-${meta.id}" class="tp-seg-btn"><i class="fa-solid fa-bars"></i> רצף</button>
+               </div>
+               <div class="tp-layer-group" role="group" aria-label="שכבות">
+                    <button type="button" id="ob-tog-orig-${meta.id}" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true"><span>לשון הספר</span> <span class="tp-layer-state">מוצג</span></button>
+                    <button type="button" id="ob-tog-simple-${meta.id}" class="tp-layer-btn tp-layer-simple active" aria-pressed="true"><span>ביאור פשוט</span> <span class="tp-layer-state">מוצג</span></button>
+               </div>`;
+
+        section.innerHTML = `
+            <div class="tp-main-container" style="max-width: 100%; margin: 0 auto; width: 100%;">
+                <div class="tp-header tp-hide-in-focus" style="text-align: center; margin-bottom: 1.5rem;">
+                    <div style="font-size: 0.85rem; color: var(--accent-gold); font-weight: 700; margin-bottom: 0.25rem;">${esc(meta.category)} • ${esc(meta.authorHeb)}</div>
+                    <h2 class="logo-title" style="font-size: 2.2rem; margin-bottom: 0.4rem;">${esc(meta.titleHeb)}</h2>
+                    <p style="color: var(--text-muted); font-size: 1.02rem; margin: 0;">${esc(meta.subtitle)} (${meta.chapterCount} יחידות, ${meta.paragraphCount.toLocaleString()} פסקאות)</p>
+                </div>
+
+                <div class="tp-top-nav-bar" style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1.1rem; display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; gap: 0.85rem; flex-wrap: wrap; align-items: center;">
+                        ${zoharPartSelectHtml}
+                        <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <label for="ob-chap-${meta.id}" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-bookmark"></i> פרק:</label>
+                            <select id="ob-chap-${meta.id}" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.96rem; cursor: pointer; min-width: 210px; max-width: 320px;"></select>
+                        </div>
+                        <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                            <button type="button" id="ob-prev-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;"><i class="fa-solid fa-chevron-right"></i> קודם</button>
+                            <button type="button" id="ob-next-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;">הבא <i class="fa-solid fa-chevron-left"></i></button>
+                            <button type="button" id="ob-read-${meta.id}" class="tp-read-toggle-btn unread"><i class="fa-regular fa-circle-check"></i> <span>למדתי פרק זה</span></button>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.45rem; flex: 1; min-width: 210px; max-width: 340px;">
+                        <div class="search-input-wrapper" style="width: 100%; margin: 0;">
+                            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                            <input type="text" id="ob-search-${meta.id}" class="search-input" placeholder="חיפוש בספר ${esc(meta.titleHeb)}..." style="padding: 0.42rem 2.2rem 0.42rem 0.8rem; font-size: 0.9rem;">
+                        </div>
+                        <button type="button" id="ob-search-clear-${meta.id}" style="display: none; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem;">✕</button>
+                    </div>
+                </div>
+
+                <div id="ob-pills-${meta.id}" class="tp-chapter-pills-container tp-hide-in-focus"></div>
+
+                <div class="tp-toolbar">
+                    <div class="tp-toolbar-row">
+                        <div style="display: flex; gap: 0.7rem; align-items: center; flex-wrap: wrap;">
+                            ${bookControlsHtml}
+                            <div class="tp-seg-group" role="group" aria-label="ניקוד">
+                                <button type="button" id="ob-nikud-on-${meta.id}" class="tp-seg-btn active">עם ניקוד</button>
+                                <button type="button" id="ob-nikud-off-${meta.id}" class="tp-seg-btn">ללא ניקוד</button>
+                            </div>
+                            <button type="button" id="ob-bold-${meta.id}" class="tp-chip-btn" aria-pressed="false"><strong>B</strong> <span>מודגש</span></button>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                            <div class="tp-seg-group" style="padding: 0.15rem 0.35rem; gap: 0.25rem; align-items: center;">
+                                <button type="button" id="ob-fdec-${meta.id}" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 0.1rem 0.35rem;">א-</button>
+                                <span id="ob-fval-${meta.id}" style="font-size: 0.78rem; color: var(--text-muted); border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0 0.35rem;">20</span>
+                                <button type="button" id="ob-finc-${meta.id}" style="background: none; border: none; color: var(--text-primary); cursor: pointer; font-size: 1rem; font-weight: bold; padding: 0.1rem 0.35rem;">א+</button>
+                            </div>
+                            <button type="button" id="ob-focus-${meta.id}" class="tp-chip-btn" aria-pressed="false"><i class="fa-solid fa-expand"></i> <span id="ob-focus-txt-${meta.id}">קריאה נקייה</span></button>
+                            <button type="button" id="ob-copy-${meta.id}" class="tp-chip-btn"><i class="fa-solid fa-copy"></i> <span>העתק פרק</span></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="ob-search-box-${meta.id}" class="ob-search-results-box tp-hide-in-focus" style="display: none;"></div>
+                <div id="ob-banner-${meta.id}" class="tp-stats-ribbon tp-hide-in-focus" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;"></div>
+
+                <div class="ob-reader-card" style="background: var(--bg-card); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.65rem 2rem; box-shadow: var(--shadow-card); min-height: 360px;">
+                    <div id="ob-content-${meta.id}" class="ob-reader-content" style="font-size: 20px; direction: rtl; color: var(--text-primary); transition: font-size 0.2s;">
+                        <div style="text-align: center; padding: 2rem; color: var(--text-muted);">בחר את הספר מהתפריט לטעינת הטקסט...</div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const partSel = document.getElementById(`ob-part-${meta.id}`);
+        const groupSel = document.getElementById(`ob-group-${meta.id}`);
+        const chapSel = document.getElementById(`ob-chap-${meta.id}`);
+        const prevBtn = document.getElementById(`ob-prev-${meta.id}`);
+        const nextBtn = document.getElementById(`ob-next-${meta.id}`);
+        const readBtn = document.getElementById(`ob-read-${meta.id}`);
+        const searchInp = document.getElementById(`ob-search-${meta.id}`);
+        const searchClr = document.getElementById(`ob-search-clear-${meta.id}`);
+        const searchBox = document.getElementById(`ob-search-box-${meta.id}`);
+        const pillsEl = document.getElementById(`ob-pills-${meta.id}`);
+        const bannerEl = document.getElementById(`ob-banner-${meta.id}`);
+        const contentEl = document.getElementById(`ob-content-${meta.id}`);
+        const nikudOnBtn = document.getElementById(`ob-nikud-on-${meta.id}`);
+        const nikudOffBtn = document.getElementById(`ob-nikud-off-${meta.id}`);
+        const boldBtn = document.getElementById(`ob-bold-${meta.id}`);
+        const fdecBtn = document.getElementById(`ob-fdec-${meta.id}`);
+        const fincBtn = document.getElementById(`ob-finc-${meta.id}`);
+        const fvalEl = document.getElementById(`ob-fval-${meta.id}`);
+        const focusBtn = document.getElementById(`ob-focus-${meta.id}`);
+        const focusTxt = document.getElementById(`ob-focus-txt-${meta.id}`);
+        const copyBtn = document.getElementById(`ob-copy-${meta.id}`);
+        const layAligned = document.getElementById(`ob-lay-aligned-${meta.id}`);
+        const layStacked = document.getElementById(`ob-lay-stacked-${meta.id}`);
+        const togOrig = document.getElementById(`ob-tog-orig-${meta.id}`);
+        const togTrans = document.getElementById(`ob-tog-trans-${meta.id}`);
+        const togSimple = document.getElementById(`ob-tog-simple-${meta.id}`);
+
+        let currentLoadedData = null;
+        let currentSimpleMap = {};
+
+        function syncControls() {
+            if (nikudOnBtn) nikudOnBtn.classList.toggle('active', BState.withNikud);
+            if (nikudOffBtn) nikudOffBtn.classList.toggle('active', !BState.withNikud);
+            if (boldBtn) {
+                boldBtn.classList.toggle('active', BState.isBold);
+                boldBtn.setAttribute('aria-pressed', BState.isBold ? 'true' : 'false');
+            }
+            if (fvalEl) fvalEl.textContent = String(BState.fontSize);
+            if (contentEl) {
+                contentEl.style.fontSize = `${BState.fontSize}px`;
+                contentEl.classList.toggle('ob-bold', BState.isBold);
+            }
+            if (focusBtn) {
+                focusBtn.classList.toggle('active', BState.focusMode);
+                focusBtn.setAttribute('aria-pressed', BState.focusMode ? 'true' : 'false');
+            }
+            if (focusTxt) focusTxt.textContent = BState.focusMode ? 'צא מקריאה נקייה' : 'קריאה נקייה';
+            section.classList.toggle('tp-focus-mode', BState.focusMode);
+
+            if (layAligned) layAligned.classList.toggle('active', BState.layout === 'aligned');
+            if (layStacked) layStacked.classList.toggle('active', BState.layout === 'stacked');
+            if (togOrig) {
+                togOrig.classList.toggle('active', BState.showOrig);
+                togOrig.setAttribute('aria-pressed', BState.showOrig ? 'true' : 'false');
+                const st = togOrig.querySelector('.tp-layer-state');
+                if (st) st.textContent = BState.showOrig ? 'מוצג' : 'מוסתר';
+            }
+            if (togTrans) {
+                togTrans.classList.toggle('active', BState.showTrans);
+                togTrans.setAttribute('aria-pressed', BState.showTrans ? 'true' : 'false');
+                const st = togTrans.querySelector('.tp-layer-state');
+                if (st) st.textContent = BState.showTrans ? 'מוצג' : 'מוסתר';
+            }
+            if (togSimple) {
+                togSimple.classList.toggle('active', BState.showSimple);
+                togSimple.setAttribute('aria-pressed', BState.showSimple ? 'true' : 'false');
+                const st = togSimple.querySelector('.tp-layer-state');
+                if (st) st.textContent = BState.showSimple ? 'מוצג' : 'מוסתר';
+            }
+        }
+
+        function getFilteredIndices(chapters) {
+            if (BState.groupFilter === 'all' || meta.id === 'zohar') {
+                return chapters.map((_, i) => i);
+            }
+            const idxs = [];
+            chapters.forEach((c, i) => {
+                if (c.groupHeb === BState.groupFilter) idxs.push(i);
+            });
+            return idxs.length > 0 ? idxs : chapters.map((_, i) => i);
+        }
+
+        function renderChapterUI(data, simpleMapArg) {
+            currentLoadedData = data;
+            if (simpleMapArg !== undefined) currentSimpleMap = simpleMapArg || {};
+            const sMap = currentSimpleMap || {};
+            const chapters = (data && Array.isArray(data.chapters)) ? data.chapters : [];
+            if (chapters.length === 0) {
+                contentEl.innerHTML = '<div class="tp-notice-box">לא נמצאו פרקים זמינים.</div>';
+                return;
+            }
+
+            if (groupSel) {
+                const groups = [];
+                chapters.forEach(c => { if (!groups.includes(c.groupHeb)) groups.push(c.groupHeb); });
+                groupSel.innerHTML = `<option value="all">כל החלקים (${chapters.length})</option>` +
+                    groups.map(g => `<option value="${esc(g)}"${BState.groupFilter === g ? ' selected' : ''}>${esc(g)}</option>`).join('');
+            }
+
+            const indices = getFilteredIndices(chapters);
+            if (!indices.includes(BState.chapIdx)) {
+                BState.chapIdx = indices[0];
+                savePos();
+            }
+
+            const rMap = getReadMap();
+            if (chapSel) {
+                chapSel.innerHTML = indices.map(idx => {
+                    const c = chapters[idx];
+                    const t = BState.withNikud ? c.titleHeb : stripN(c.titleHeb);
+                    const hasSim = Array.isArray(sMap[c.id]) && sMap[c.id].length > 0;
+                    return `<option value="${idx}"${idx === BState.chapIdx ? ' selected' : ''}>${esc(t)}${hasSim ? ' ✦' : ''}${rMap[c.id] ? ' ✓' : ''}</option>`;
+                }).join('');
+            }
+
+            const activeChap = chapters[BState.chapIdx];
+            const simpleArr = (Array.isArray(sMap[activeChap.id]) && sMap[activeChap.id].length > 0) ? sMap[activeChap.id] : null;
+            const readDoneCount = chapters.filter(c => rMap[c.id]).length;
+            const pct = Math.round((readDoneCount / chapters.length) * 100);
+
+            if (readBtn) {
+                const done = isChapRead(activeChap.id);
+                readBtn.classList.toggle('read', done);
+                readBtn.classList.toggle('unread', !done);
+                readBtn.innerHTML = done
+                    ? '<i class="fa-solid fa-circle-check"></i> <span>נלמד ✓ (בטל)</span>'
+                    : '<i class="fa-regular fa-circle-check"></i> <span>למדתי פרק זה</span>';
+            }
+
+            if (pillsEl) {
+                const maxPills = 70;
+                const posInIndices = indices.indexOf(BState.chapIdx);
+                const sliceStart = indices.length > maxPills ? Math.max(0, Math.min(indices.length - maxPills, posInIndices - 30)) : 0;
+                const shownIndices = indices.slice(sliceStart, sliceStart + maxPills);
+                pillsEl.innerHTML = `
+                    <div class="tp-chapter-pills-header">
+                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                            <i class="fa-solid fa-bookmark" style="color: #27ae60;"></i>
+                            <strong style="color: var(--text-primary);">${esc(meta.titleHeb)}:</strong>
+                            <span style="background: rgba(39, 174, 96, 0.15); color: #27ae60; border: 1px solid #27ae60; padding: 0.15rem 0.6rem; border-radius: 12px; font-weight: bold; font-size: 0.8rem;">
+                                הושלמו ${readDoneCount} מתוך ${chapters.length} (${pct}%)
+                            </span>
+                        </div>
+                        <div class="tp-progress-bar-wrap"><div class="tp-progress-bar-fill" style="width: ${pct}%;"></div></div>
+                    </div>
+                    <div class="tp-chapter-pills-list">
+                        ${shownIndices.map(idx => {
+                            const c = chapters[idx];
+                            const cls = ['tp-ch-pill'];
+                            if (rMap[c.id]) cls.push('completed');
+                            if (idx === BState.chapIdx) cls.push('active');
+                            return `<button type="button" class="${cls.join(' ')}" data-ob-idx="${idx}" title="${esc(stripN(c.titleHeb))}">${esc(numberToHebrew(idx + 1))}</button>`;
+                        }).join('')}
+                    </div>
+                `;
+                pillsEl.querySelectorAll('[data-ob-idx]').forEach(b => {
+                    b.addEventListener('click', () => {
+                        BState.chapIdx = parseInt(b.getAttribute('data-ob-idx'), 10);
+                        savePos();
+                        renderChapterUI(data);
+                    });
+                });
+            }
+
+            if (bannerEl) {
+                const tDisp = BState.withNikud ? activeChap.titleHeb : stripN(activeChap.titleHeb);
+                bannerEl.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                        <span style="font-size: 1.12rem; font-weight: 700; color: var(--accent-gold);">${esc(meta.titleHeb)} • ${esc(activeChap.groupHeb)}</span>
+                        <span style="color: var(--text-primary); font-weight: 600;">${esc(tDisp)}</span>
+                        ${simpleArr ? '<span class="ob-simple-badge"><i class="fa-solid fa-sparkles"></i> כולל ביאור פשוט</span>' : ''}
+                    </div>
+                    <div style="font-size: 0.88rem; color: var(--text-muted);">
+                        סה״כ <strong>${activeChap.paragraphs.length}</strong> פסקאות
+                    </div>
+                `;
+            }
+
+            // Live search results across currently loaded book/part (original + translation + simple)
+            if (searchBox) {
+                const q = stripN(BState.searchQuery || '').trim();
+                if (!q) {
+                    searchBox.style.display = 'none';
+                } else {
+                    const hits = [];
+                    chapters.forEach((c, ci) => {
+                        const cSim = Array.isArray(sMap[c.id]) ? sMap[c.id] : [];
+                        c.paragraphs.forEach((p, pi) => {
+                            const plain = stripN(p);
+                            const tPlain = meta.hasTranslation && c.translations && c.translations[pi] ? stripN(c.translations[pi]) : '';
+                            const sPlain = cSim[pi] ? stripN(cSim[pi]) : '';
+                            if (plain.includes(q) || tPlain.includes(q) || sPlain.includes(q)) {
+                                const snip = plain.includes(q) ? plain : (sPlain.includes(q) ? sPlain : tPlain);
+                                hits.push({ ci, title: c.titleHeb, snippet: snip.slice(0, 140) });
+                            }
+                        });
+                    });
+                    searchBox.style.display = 'block';
+                    if (hits.length === 0) {
+                        searchBox.innerHTML = `<div style="font-size: 0.88rem; color: var(--text-muted);">לא נמצאו תוצאות עבור "${esc(q)}" ביחידה זו.</div>`;
+                    } else {
+                        const topHits = hits.slice(0, 30);
+                        searchBox.innerHTML = `
+                            <div style="font-weight: 700; font-size: 0.9rem; margin-bottom: 0.55rem; color: var(--accent-gold);">נמצאו ${hits.length} תוצאות עבור "${esc(q)}"${hits.length > 30 ? ' (30 הראשונות)' : ''}:</div>
+                            <div style="max-height: 220px; overflow-y: auto;">
+                                ${topHits.map(h => `<button type="button" class="ob-search-hit-card" data-ob-hit-idx="${h.ci}"><strong>${esc(stripN(h.title))}</strong><span style="font-size: 0.8rem; color: var(--text-muted);">${esc(h.snippet)}...</span></button>`).join('')}
+                            </div>
+                        `;
+                        searchBox.querySelectorAll('[data-ob-hit-idx]').forEach(btn => {
+                            btn.addEventListener('click', () => {
+                                BState.chapIdx = parseInt(btn.getAttribute('data-ob-hit-idx'), 10);
+                                savePos();
+                                renderChapterUI(data);
+                            });
+                        });
+                    }
+                }
+            }
+
+            syncControls();
+
+            const paras = activeChap.paragraphs || [];
+            const trans = activeChap.translations || [];
+            const hasTrans = meta.hasTranslation && Array.isArray(trans) && trans.length > 0;
+            const hasSim = Boolean(simpleArr);
+
+            if (hasTrans) {
+                let showO = BState.showOrig;
+                let showT = BState.showTrans;
+                let showS = hasSim ? BState.showSimple : false;
+                if (!showO && !showT && !showS) showO = true;
+                const activeCols = (showO ? 1 : 0) + (showT ? 1 : 0) + (showS ? 1 : 0);
+                const colsCls = activeCols >= 3 ? 'cols-3' : (activeCols === 2 ? 'cols-2' : 'cols-1');
+                const pendingNote = (!hasSim && BState.showSimple)
+                    ? '<div class="ob-simple-pending-note"><i class="fa-regular fa-clock"></i> ביאור פשט פשוט ליחידה זו יתווסף בהמשך (זמין כעת בחלקים א׳–ג׳ של ההקדמה ובראשית).</div>'
+                    : '';
+
+                if (BState.layout === 'aligned') {
+                    contentEl.innerHTML = pendingNote + `
+                        <div class="sh-aligned-table">
+                            <div class="sh-aligned-header ${colsCls}">
+                                ${showO ? '<div><i class="fa-solid fa-star-of-david"></i> לשון ספר הזוהר (מקור)</div>' : ''}
+                                ${showT ? '<div><i class="fa-solid fa-language"></i> תרגום עברי</div>' : ''}
+                                ${showS ? '<div><i class="fa-solid fa-lightbulb"></i> ביאור פשוט</div>' : ''}
+                            </div>
+                            ${paras.map((p, i) => {
+                                const oTxt = BState.withNikud ? p : stripN(p);
+                                const tTxt = trans[i] ? (BState.withNikud ? trans[i] : stripN(trans[i])) : '';
+                                const sTxt = hasSim && simpleArr[i] ? (BState.withNikud ? simpleArr[i] : stripN(simpleArr[i])) : '';
+                                return `
+                                    <div class="sh-aligned-row ${colsCls}">
+                                        ${showO ? `<div class="sh-orig-cell"><span class="sh-section-chip">${esc(numberToHebrew(i + 1))}</span><div>${esc(oTxt)}</div></div>` : ''}
+                                        ${showT ? `<div class="sh-trans-cell"><span class="sh-section-chip is-trans">עברית • ${esc(numberToHebrew(i + 1))}</span><div>${esc(tTxt || '—')}</div></div>` : ''}
+                                        ${showS ? `<div class="sh-simple-cell"><span class="sh-section-chip is-simple">ביאור פשוט • ${esc(numberToHebrew(i + 1))}</span><div>${esc(sTxt || '—')}</div></div>` : ''}
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `;
+                } else {
+                    contentEl.innerHTML = pendingNote + `<div class="sh-stacked-list">
+                        ${paras.map((p, i) => {
+                            const oTxt = BState.withNikud ? p : stripN(p);
+                            const tTxt = trans[i] ? (BState.withNikud ? trans[i] : stripN(trans[i])) : '';
+                            const sTxt = hasSim && simpleArr[i] ? (BState.withNikud ? simpleArr[i] : stripN(simpleArr[i])) : '';
+                            return `<div class="sh-stacked-card">
+                                ${showO ? `<div class="sh-orig-cell"><span class="sh-section-chip">${esc(numberToHebrew(i + 1))}</span><div>${esc(oTxt)}</div></div>` : ''}
+                                ${showT ? `<div class="sh-trans-cell"><span class="sh-section-chip is-trans">תרגום עברי</span><div>${esc(tTxt || '—')}</div></div>` : ''}
+                                ${showS ? `<div class="sh-simple-cell"><span class="sh-section-chip is-simple">ביאור פשוט</span><div>${esc(sTxt || '—')}</div></div>` : ''}
+                            </div>`;
+                        }).join('')}
+                    </div>`;
+                }
+            } else if (hasSim) {
+                let showO = BState.showOrig;
+                let showS = BState.showSimple;
+                if (!showO && !showS) showO = true;
+                const colsCls = (showO && showS) ? 'cols-2' : 'cols-1';
+
+                if (BState.layout === 'aligned') {
+                    contentEl.innerHTML = `
+                        <div class="sh-aligned-table">
+                            <div class="sh-aligned-header ${colsCls}">
+                                ${showO ? '<div><i class="fa-solid fa-book-open"></i> לשון הספר (מקור)</div>' : ''}
+                                ${showS ? '<div><i class="fa-solid fa-lightbulb"></i> ביאור פשוט</div>' : ''}
+                            </div>
+                            ${paras.map((p, i) => {
+                                const oTxt = BState.withNikud ? p : stripN(p);
+                                const sTxt = simpleArr[i] ? (BState.withNikud ? simpleArr[i] : stripN(simpleArr[i])) : '';
+                                return `
+                                    <div class="sh-aligned-row ${colsCls}">
+                                        ${showO ? `<div class="sh-orig-cell"><span class="sh-section-chip">${esc(numberToHebrew(i + 1))}</span><div>${esc(oTxt)}</div></div>` : ''}
+                                        ${showS ? `<div class="sh-simple-cell"><span class="sh-section-chip is-simple">ביאור פשוט • ${esc(numberToHebrew(i + 1))}</span><div>${esc(sTxt || '—')}</div></div>` : ''}
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `;
+                } else {
+                    contentEl.innerHTML = `<div class="sh-stacked-list">
+                        ${paras.map((p, i) => {
+                            const oTxt = BState.withNikud ? p : stripN(p);
+                            const sTxt = simpleArr[i] ? (BState.withNikud ? simpleArr[i] : stripN(simpleArr[i])) : '';
+                            return `<div class="sh-stacked-card">
+                                ${showO ? `<div class="sh-orig-cell"><span class="sh-section-chip">${esc(numberToHebrew(i + 1))}</span><div>${esc(oTxt)}</div></div>` : ''}
+                                ${showS ? `<div class="sh-simple-cell"><span class="sh-section-chip is-simple">ביאור פשוט</span><div>${esc(sTxt || '—')}</div></div>` : ''}
+                            </div>`;
+                        }).join('')}
+                    </div>`;
+                }
+            } else {
+                const pendingNote = '<div class="ob-simple-pending-note"><i class="fa-regular fa-clock"></i> ביאור פשט פשוט לפרק זה יתווסף בהמשך (זמין כעת בחלקים הפותחים של הספר).</div>';
+                contentEl.innerHTML = pendingNote + `<div class="ob-reader-list">
+                    ${paras.map((p, i) => {
+                        const txt = BState.withNikud ? p : stripN(p);
+                        return `<div class="ob-para-item"><span class="ob-para-num">${esc(numberToHebrew(i + 1))}</span><div class="ob-para-text">${esc(txt)}</div></div>`;
+                    }).join('')}
+                </div>`;
+            }
+        }
+
+        function loadAndRender() {
+            contentEl.innerHTML = `<div style="text-align: center; padding: 2rem; color: var(--text-muted);">טוען את ${esc(meta.titleHeb)} מהמאגר המקומי...</div>`;
+            Promise.all([
+                window.loadOfflineBookData(meta.id, BState.partId),
+                (window.loadOfflineBookSimple ? window.loadOfflineBookSimple(meta.id, BState.partId) : Promise.resolve({})).catch(() => ({}))
+            ])
+                .then(([data, simpleMap]) => renderChapterUI(data, simpleMap))
+                .catch(err => {
+                    contentEl.innerHTML = `<div class="tp-notice-box">שגיאה בטעינת הספר המקומי: ${esc(err && err.message)}</div>`;
+                });
+        }
+
+        if (partSel) {
+            partSel.addEventListener('change', () => {
+                BState.partId = partSel.value;
+                BState.chapIdx = 0;
+                savePos();
+                loadAndRender();
+            });
+        }
+        if (groupSel) {
+            groupSel.addEventListener('change', () => {
+                BState.groupFilter = groupSel.value;
+                BState.chapIdx = 0;
+                savePos();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (chapSel) {
+            chapSel.addEventListener('change', () => {
+                BState.chapIdx = parseInt(chapSel.value, 10) || 0;
+                savePos();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (prevBtn) {
+            prevBtn.addEventListener('click', () => {
+                if (!currentLoadedData) return;
+                const idxs = getFilteredIndices(currentLoadedData.chapters);
+                const pos = idxs.indexOf(BState.chapIdx);
+                BState.chapIdx = pos > 0 ? idxs[pos - 1] : idxs[idxs.length - 1];
+                savePos();
+                renderChapterUI(currentLoadedData);
+            });
+        }
+        if (nextBtn) {
+            nextBtn.addEventListener('click', () => {
+                if (!currentLoadedData) return;
+                const idxs = getFilteredIndices(currentLoadedData.chapters);
+                const pos = idxs.indexOf(BState.chapIdx);
+                BState.chapIdx = (pos >= 0 && pos < idxs.length - 1) ? idxs[pos + 1] : idxs[0];
+                savePos();
+                renderChapterUI(currentLoadedData);
+            });
+        }
+        if (readBtn) {
+            readBtn.addEventListener('click', () => {
+                if (!currentLoadedData) return;
+                const c = currentLoadedData.chapters[BState.chapIdx];
+                if (c) toggleChapRead(c.id);
+                renderChapterUI(currentLoadedData);
+            });
+        }
+        if (searchInp) {
+            searchInp.addEventListener('input', () => {
+                BState.searchQuery = searchInp.value;
+                if (searchClr) searchClr.style.display = BState.searchQuery ? 'inline-block' : 'none';
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (searchClr) {
+            searchClr.addEventListener('click', () => {
+                BState.searchQuery = '';
+                if (searchInp) searchInp.value = '';
+                searchClr.style.display = 'none';
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (nikudOnBtn) nikudOnBtn.addEventListener('click', () => { BState.withNikud = true; savePrefs(); if (currentLoadedData) renderChapterUI(currentLoadedData); });
+        if (nikudOffBtn) nikudOffBtn.addEventListener('click', () => { BState.withNikud = false; savePrefs(); if (currentLoadedData) renderChapterUI(currentLoadedData); });
+        if (boldBtn) boldBtn.addEventListener('click', () => { BState.isBold = !BState.isBold; savePrefs(); syncControls(); });
+        if (fdecBtn) fdecBtn.addEventListener('click', () => { if (BState.fontSize > 14) { BState.fontSize -= 2; savePrefs(); syncControls(); } });
+        if (fincBtn) fincBtn.addEventListener('click', () => { if (BState.fontSize < 34) { BState.fontSize += 2; savePrefs(); syncControls(); } });
+        if (focusBtn) focusBtn.addEventListener('click', () => { BState.focusMode = !BState.focusMode; syncControls(); });
+        if (layAligned) layAligned.addEventListener('click', () => { BState.layout = 'aligned'; savePrefs(); if (currentLoadedData) renderChapterUI(currentLoadedData); });
+        if (layStacked) layStacked.addEventListener('click', () => { BState.layout = 'stacked'; savePrefs(); if (currentLoadedData) renderChapterUI(currentLoadedData); });
+
+        function ensureAtLeastOneLayer(toggledKey) {
+            if (meta.hasTranslation) {
+                const activeCount = (BState.showOrig ? 1 : 0) + (BState.showTrans ? 1 : 0) + (BState.showSimple ? 1 : 0);
+                if (activeCount === 0) {
+                    if (toggledKey === 'orig') BState.showTrans = true;
+                    else BState.showOrig = true;
+                }
+            } else {
+                if (!BState.showOrig && !BState.showSimple) {
+                    if (toggledKey === 'orig') BState.showSimple = true;
+                    else BState.showOrig = true;
+                }
+            }
+        }
+
+        if (togOrig) {
+            togOrig.addEventListener('click', () => {
+                BState.showOrig = !BState.showOrig;
+                ensureAtLeastOneLayer('orig');
+                savePrefs();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (togTrans) {
+            togTrans.addEventListener('click', () => {
+                BState.showTrans = !BState.showTrans;
+                ensureAtLeastOneLayer('trans');
+                savePrefs();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (togSimple) {
+            togSimple.addEventListener('click', () => {
+                BState.showSimple = !BState.showSimple;
+                ensureAtLeastOneLayer('simple');
+                savePrefs();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+            });
+        }
+        if (copyBtn) {
+            copyBtn.addEventListener('click', () => {
+                if (!currentLoadedData) return;
+                const c = currentLoadedData.chapters[BState.chapIdx];
+                if (!c) return;
+                const cSim = Array.isArray((currentSimpleMap || {})[c.id]) ? currentSimpleMap[c.id] : [];
+                const lines = [`${meta.titleHeb} — ${c.titleHeb}`];
+                c.paragraphs.forEach((p, i) => {
+                    lines.push(BState.withNikud ? p : stripN(p));
+                    if (c.translations && c.translations[i]) {
+                        lines.push(`[עברית]: ${BState.withNikud ? c.translations[i] : stripN(c.translations[i])}`);
+                    }
+                    if (cSim[i]) {
+                        lines.push(`[ביאור פשוט]: ${BState.withNikud ? cSim[i] : stripN(cSim[i])}`);
+                    }
+                });
+                window.copyPlainText(lines.join('\n\n'), copyBtn);
+            });
+        }
+
+        viewRenderers[viewId] = loadAndRender;
+    });
+
+    window.renderOfflineBookView = function(viewId) {
+        if (viewRenderers[viewId]) viewRenderers[viewId]();
+    };
+}
+
+
 
 
 
