@@ -4937,3 +4937,53 @@ body[data-bg="dark"] .tp-layer-btn.tp-layer-trans.active {
     background: rgba(var(--accent-gold-rgb), 0.06);
 }
 
+/* =====================================================
+   Phase C: Dedicated Oral Torah Views (.ot-*)
+   ===================================================== */
+.ot-para-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.ot-para-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-right: 4px solid var(--accent-gold);
+    border-radius: var(--border-radius-sm);
+    padding: 0.85rem 1.05rem;
+    line-height: 1.85;
+    box-shadow: var(--shadow-soft);
+}
+
+.ot-para-badge {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent-gold);
+    background: rgba(var(--accent-gold-rgb), 0.12);
+    border: 1px solid rgba(var(--accent-gold-rgb), 0.35);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+}
+
+.ot-para-text {
+    font-family: var(--font-serif);
+    color: var(--text-primary);
+    display: inline;
+}
+
+.ot-highlight {
+    background: rgba(245, 158, 11, 0.32);
+    color: inherit;
+    padding: 0 0.18rem;
+    border-radius: 3px;
+}
+
+body[data-bg="dark"] .ot-highlight {
+    background: rgba(251, 191, 36, 0.28);
+}
+
+

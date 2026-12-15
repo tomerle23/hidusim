@@ -805,23 +805,34 @@ function initNavigation() {
     const pageViews = document.querySelectorAll('.page-view');
     const kabMenuBtn = document.getElementById('nav-kabbalah-menu-btn');
     const kabMenu = document.getElementById('nav-kabbalah-menu');
+    const oralMenuBtn = document.getElementById('nav-oral-torah-menu-btn');
+    const oralMenu = document.getElementById('nav-oral-torah-menu');
+
+    function setDropdownOpen(btn, menu, open) {
+        if (!menu || !btn) return;
+        menu.style.display = open ? 'flex' : 'none';
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            menu.classList.remove('align-left');
+            const rect = menu.getBoundingClientRect();
+            if (rect.left < 8) menu.classList.add('align-left');
+        }
+    }
 
     function setKabMenuOpen(open) {
-        if (!kabMenu || !kabMenuBtn) return;
-        kabMenu.style.display = open ? 'flex' : 'none';
-        kabMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) {
-            kabMenu.classList.remove('align-left');
-            const rect = kabMenu.getBoundingClientRect();
-            if (rect.left < 8) kabMenu.classList.add('align-left');
-        }
+        if (open) setDropdownOpen(oralMenuBtn, oralMenu, false);
+        setDropdownOpen(kabMenuBtn, kabMenu, open);
+    }
+
+    function setOralMenuOpen(open) {
+        if (open) setDropdownOpen(kabMenuBtn, kabMenu, false);
+        setDropdownOpen(oralMenuBtn, oralMenu, open);
     }
 
     if (kabMenuBtn && kabMenu) {
         kabMenuBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const isOpen = kabMenu.style.display === 'flex';
-            setKabMenuOpen(!isOpen);
+            setKabMenuOpen(kabMenu.style.display !== 'flex');
         });
         document.addEventListener('click', (e) => {
             if (kabMenu.style.display === 'flex' && !kabMenu.contains(e.target) && !kabMenuBtn.contains(e.target)) {
@@ -831,6 +842,23 @@ function initNavigation() {
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && kabMenu.style.display === 'flex') {
                 setKabMenuOpen(false);
+            }
+        });
+    }
+
+    if (oralMenuBtn && oralMenu) {
+        oralMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setOralMenuOpen(oralMenu.style.display !== 'flex');
+        });
+        document.addEventListener('click', (e) => {
+            if (oralMenu.style.display === 'flex' && !oralMenu.contains(e.target) && !oralMenuBtn.contains(e.target)) {
+                setOralMenuOpen(false);
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && oralMenu.style.display === 'flex') {
+                setOralMenuOpen(false);
             }
         });
     }
@@ -845,7 +873,11 @@ function initNavigation() {
             if (kabMenuBtn) {
                 kabMenuBtn.classList.toggle('active', targetId.startsWith('book-') || targetId === 'sefer-hachinuch-view');
             }
+            if (oralMenuBtn) {
+                oralMenuBtn.classList.toggle('active', targetId.startsWith('oral-'));
+            }
             setKabMenuOpen(false);
+            setOralMenuOpen(false);
 
             pageViews.forEach(view => {
                 if (view.id === targetId) {
@@ -864,7 +896,7 @@ function initNavigation() {
 
             const mainContent = document.querySelector('.main-content');
             if (mainContent) {
-                if (targetId === 'tanakh-peshat-view' || targetId === 'parashot-view' || targetId === 'sefer-hachinuch-view' || targetId.startsWith('book-')) {
+                if (targetId === 'tanakh-peshat-view' || targetId === 'parashot-view' || targetId === 'sefer-hachinuch-view' || targetId.startsWith('book-') || targetId.startsWith('oral-')) {
                     mainContent.classList.add('full-width-view');
                 } else {
                     mainContent.classList.remove('full-width-view');
@@ -892,6 +924,8 @@ function initNavigation() {
                 if (window.renderSeferHaChinuchView) window.renderSeferHaChinuchView();
             } else if (targetId.startsWith('book-')) {
                 if (window.renderOfflineBookView) window.renderOfflineBookView(targetId);
+            } else if (targetId.startsWith('oral-')) {
+                if (window.renderOralTorahView) window.renderOralTorahView(targetId);
             }
             
             // Sync shared verse inputs and render panel histories
@@ -3650,6 +3684,7 @@ window.addEventListener('DOMContentLoaded', () => {
     initTanakhPeshatView();
     initSeferHaChinuchView();
     initPhaseBBookViews();
+    initPhaseCOralTorahViews();
     initLibraryView();
     initAdminModals(); // Initialize modal handlers for Admin
     initAdminVerseManagement(); // Initialize admin verse management selectors
@@ -12098,7 +12133,7 @@ function initPhaseBBookViews() {
                 const activeCols = (showO ? 1 : 0) + (showT ? 1 : 0) + (showS ? 1 : 0);
                 const colsCls = activeCols >= 3 ? 'cols-3' : (activeCols === 2 ? 'cols-2' : 'cols-1');
                 const pendingNote = (!hasSim && BState.showSimple)
-                    ? '<div class="ob-simple-pending-note"><i class="fa-regular fa-clock"></i> ביאור פשט פשוט ליחידה זו יתווסף בהמשך (זמין כעת בחלקים א׳–ג׳ של ההקדמה ובראשית).</div>'
+                    ? '<div class="ob-simple-pending-note"><i class="fa-regular fa-clock"></i> ביאור פשט פשוט ליחידה זו יתווסף בהמשך.</div>'
                     : '';
 
                 if (BState.layout === 'aligned') {
@@ -12175,7 +12210,7 @@ function initPhaseBBookViews() {
                     </div>`;
                 }
             } else {
-                const pendingNote = '<div class="ob-simple-pending-note"><i class="fa-regular fa-clock"></i> ביאור פשט פשוט לפרק זה יתווסף בהמשך (זמין כעת בחלקים הפותחים של הספר).</div>';
+                const pendingNote = '<div class="ob-simple-pending-note"><i class="fa-regular fa-clock"></i> ביאור פשט פשוט לפרק זה יתווסף בהמשך.</div>';
                 contentEl.innerHTML = pendingNote + `<div class="ob-reader-list">
                     ${paras.map((p, i) => {
                         const txt = BState.withNikud ? p : stripN(p);
@@ -12338,6 +12373,443 @@ function initPhaseBBookViews() {
         if (viewRenderers[viewId]) viewRenderers[viewId]();
     };
 }
+
+// --- Phase C: Dedicated Oral Torah Views (Source texts only) ---
+function initPhaseCOralTorahViews() {
+    const catalog = Array.isArray(window.PhaseCCorporaCatalog) ? window.PhaseCCorporaCatalog : [];
+    const viewRenderers = {};
+
+    const esc = s => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const stripN = s => String(s || '').replace(/[\u0591-\u05C7]/g, '');
+
+    function toHebNum(n) {
+        if (n <= 0) return String(n);
+        const letters = [
+            [400, 'ת'], [300, 'ש'], [200, 'ר'], [100, 'ק'],
+            [90, 'צ'], [80, 'פ'], [70, 'ע'], [60, 'ס'], [50, 'נ'],
+            [40, 'מ'], [30, 'ל'], [20, 'כ'], [10, 'י'],
+            [9, 'ט'], [8, 'ח'], [7, 'ז'], [6, 'ו'], [5, 'ה'],
+            [4, 'ד'], [3, 'ג'], [2, 'ב'], [1, 'א']
+        ];
+        let out = '';
+        let rem = n;
+        while (rem > 0) {
+            if (rem === 15) { out += 'ט״ו'; break; }
+            if (rem === 16) { out += 'ט״ז'; break; }
+            for (const [val, ch] of letters) {
+                if (rem >= val) { out += ch; rem -= val; break; }
+            }
+        }
+        return out;
+    }
+
+    catalog.forEach(meta => {
+        const viewId = `oral-${meta.id}-view`;
+        const section = document.getElementById(viewId);
+        if (!section) return;
+
+        const PREF_KEY = `offline_oral_prefs_${meta.id}`;
+        const READ_KEY = `offline_oral_read_${meta.id}`;
+        const POS_KEY = `offline_oral_pos_${meta.id}`;
+
+        const groups = Array.from(new Set(meta.units.map(u => u.groupHeb)));
+        const firstUnit = meta.units[0];
+        const OState = {
+            groupFilter: 'all',
+            unitId: firstUnit ? firstUnit.unitId : '',
+            chapIdx: 0,
+            withNikud: true,
+            fontSize: 20,
+            isBold: false,
+            focusMode: false,
+            searchQuery: ''
+        };
+
+        try {
+            const sp = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+            if (sp && typeof sp === 'object') {
+                if (typeof sp.withNikud === 'boolean') OState.withNikud = sp.withNikud;
+                if (typeof sp.fontSize === 'number' && sp.fontSize >= 14 && sp.fontSize <= 34) OState.fontSize = sp.fontSize;
+                if (typeof sp.isBold === 'boolean') OState.isBold = sp.isBold;
+            }
+            const pos = JSON.parse(localStorage.getItem(POS_KEY) || '{}');
+            if (pos && typeof pos === 'object') {
+                if (pos.groupFilter && (pos.groupFilter === 'all' || groups.includes(pos.groupFilter))) {
+                    OState.groupFilter = pos.groupFilter;
+                }
+                if (pos.unitId && meta.units.some(u => u.unitId === pos.unitId)) {
+                    OState.unitId = pos.unitId;
+                }
+                if (typeof pos.chapIdx === 'number' && pos.chapIdx >= 0) OState.chapIdx = pos.chapIdx;
+            }
+        } catch (e) {}
+
+        const savePrefs = () => {
+            try {
+                localStorage.setItem(PREF_KEY, JSON.stringify({
+                    withNikud: OState.withNikud,
+                    fontSize: OState.fontSize,
+                    isBold: OState.isBold
+                }));
+            } catch (e) {}
+        };
+
+        const savePos = () => {
+            try {
+                localStorage.setItem(POS_KEY, JSON.stringify({
+                    groupFilter: OState.groupFilter,
+                    unitId: OState.unitId,
+                    chapIdx: OState.chapIdx
+                }));
+            } catch (e) {}
+        };
+
+        const getReadMap = () => {
+            try { return JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {}; }
+            catch (e) { return {}; }
+        };
+        const isChapRead = (chapId) => !!getReadMap()[chapId];
+        const toggleChapRead = (chapId) => {
+            const m = getReadMap();
+            if (m[chapId]) delete m[chapId];
+            else m[chapId] = true;
+            try { localStorage.setItem(READ_KEY, JSON.stringify(m)); } catch (e) {}
+        };
+
+        const totalChaps = meta.units.reduce((s, u) => s + (u.chapterCount || 0), 0);
+        const totalParas = meta.units.reduce((s, u) => s + (u.paraCount || 0), 0);
+
+        const groupSelectHtml = groups.length > 1
+            ? `<div style="display: flex; align-items: center; gap: 0.45rem;">
+                    <label for="ot-group-${meta.id}" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-layer-group"></i> חטיבה:</label>
+                    <select id="ot-group-${meta.id}" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.95rem; cursor: pointer; max-width: 210px;">
+                        <option value="all">הכול (${meta.units.length})</option>
+                        ${groups.map(g => `<option value="${esc(g)}"${g === OState.groupFilter ? ' selected' : ''}>${esc(g)}</option>`).join('')}
+                    </select>
+               </div>`
+            : '';
+
+        const unitSelectHtml = meta.units.length > 1
+            ? `<div style="display: flex; align-items: center; gap: 0.45rem;">
+                    <label for="ot-unit-${meta.id}" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-book"></i> ${esc(meta.unitLabel)}:</label>
+                    <select id="ot-unit-${meta.id}" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.95rem; cursor: pointer; min-width: 170px; max-width: 260px;"></select>
+               </div>`
+            : '';
+
+        section.innerHTML = `
+            <div class="tp-main-container" style="max-width: 100%; margin: 0 auto; width: 100%;">
+                <div class="tp-header tp-hide-in-focus" style="text-align: center; margin-bottom: 1.5rem;">
+                    <div style="font-size: 0.85rem; color: var(--accent-gold); font-weight: 700; margin-bottom: 0.25rem;">תורה שבעל פה • ${esc(meta.navCategory)}</div>
+                    <h2 class="logo-title" style="font-size: 2.2rem; margin-bottom: 0.4rem;">${esc(meta.titleHeb)}</h2>
+                    <p style="color: var(--text-muted); font-size: 1.02rem; margin: 0;">${esc(meta.subtitleHeb)} (${totalChaps.toLocaleString()} יחידות, ${totalParas.toLocaleString()} קטעים)</p>
+                </div>
+
+                <div class="tp-top-nav-bar" style="background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 1.05rem 1.35rem; margin-bottom: 1.05rem; display: flex; flex-wrap: wrap; gap: 0.85rem; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: center;">
+                        ${groupSelectHtml}
+                        ${unitSelectHtml}
+                        <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <label for="ot-chap-${meta.id}" style="font-weight: bold; color: var(--accent-gold); font-size: 0.95rem;"><i class="fa-solid fa-bookmark"></i> ${esc(meta.chapLabel)}:</label>
+                            <select id="ot-chap-${meta.id}" style="background: var(--bg-card); border: 1px solid var(--border-gold); color: var(--text-primary); padding: 0.42rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.95rem; cursor: pointer; min-width: 185px; max-width: 300px;"></select>
+                        </div>
+                        <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                            <button type="button" id="ot-prev-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;"><i class="fa-solid fa-chevron-right"></i> קודם</button>
+                            <button type="button" id="ot-next-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;">הבא <i class="fa-solid fa-chevron-left"></i></button>
+                            <button type="button" id="ot-read-${meta.id}" class="tp-read-toggle-btn unread"><i class="fa-regular fa-circle-check"></i> <span>למדתי</span></button>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                        <input type="search" id="ot-search-${meta.id}" placeholder="חיפוש ב${esc(meta.unitLabel)}..." style="background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.4rem 0.75rem; border-radius: var(--border-radius-sm); font-family: var(--font-sans); font-size: 0.88rem; width: 175px;">
+                        <button type="button" id="ot-focus-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.7rem; font-size: 0.85rem; cursor: pointer;"><i class="fa-solid fa-expand"></i> מיקוד</button>
+                    </div>
+                </div>
+
+                <div class="tp-controls-bar tp-hide-in-focus" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); padding: 0.65rem 1.15rem; margin-bottom: 1.05rem; display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+                        <button type="button" id="ot-nikud-${meta.id}" class="secondary-btn" style="padding: 0.35rem 0.75rem; font-size: 0.84rem; cursor: pointer;"></button>
+                        <button type="button" id="ot-bold-${meta.id}" class="secondary-btn" style="padding: 0.35rem 0.75rem; font-size: 0.84rem; cursor: pointer;"><i class="fa-solid fa-bold"></i> מודגש</button>
+                        <button type="button" id="ot-font-dec-${meta.id}" class="secondary-btn" style="padding: 0.35rem 0.65rem; font-size: 0.84rem; cursor: pointer;">א-</button>
+                        <span id="ot-font-lbl-${meta.id}" style="font-size: 0.82rem; color: var(--text-muted); min-width: 2.2rem; text-align: center;">${OState.fontSize}</span>
+                        <button type="button" id="ot-font-inc-${meta.id}" class="secondary-btn" style="padding: 0.35rem 0.65rem; font-size: 0.84rem; cursor: pointer;">א+</button>
+                    </div>
+                    <div style="display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap;">
+                        <span id="ot-prog-${meta.id}" style="font-size: 0.82rem; color: var(--text-muted);"></span>
+                        <button type="button" id="ot-copy-${meta.id}" class="secondary-btn" style="padding: 0.35rem 0.75rem; font-size: 0.84rem; cursor: pointer;"><i class="fa-regular fa-copy"></i> העתק</button>
+                    </div>
+                </div>
+
+                <div id="ot-search-results-${meta.id}" class="ob-search-results-box" style="display: none;"></div>
+                <div id="ot-content-${meta.id}" class="ot-content-area">
+                    <div style="text-align: center; padding: 3rem; color: var(--text-muted);">בחר מן התפריט לטעינת ${esc(meta.titleHeb)}...</div>
+                </div>
+            </div>
+        `;
+
+        const groupSel = document.getElementById(`ot-group-${meta.id}`);
+        const unitSel = document.getElementById(`ot-unit-${meta.id}`);
+        const chapSel = document.getElementById(`ot-chap-${meta.id}`);
+        const prevBtn = document.getElementById(`ot-prev-${meta.id}`);
+        const nextBtn = document.getElementById(`ot-next-${meta.id}`);
+        const readBtn = document.getElementById(`ot-read-${meta.id}`);
+        const searchInput = document.getElementById(`ot-search-${meta.id}`);
+        const searchBox = document.getElementById(`ot-search-results-${meta.id}`);
+        const focusBtn = document.getElementById(`ot-focus-${meta.id}`);
+        const nikudBtn = document.getElementById(`ot-nikud-${meta.id}`);
+        const boldBtn = document.getElementById(`ot-bold-${meta.id}`);
+        const fontDec = document.getElementById(`ot-font-dec-${meta.id}`);
+        const fontInc = document.getElementById(`ot-font-inc-${meta.id}`);
+        const fontLbl = document.getElementById(`ot-font-lbl-${meta.id}`);
+        const progLbl = document.getElementById(`ot-prog-${meta.id}`);
+        const copyBtn = document.getElementById(`ot-copy-${meta.id}`);
+        const contentEl = document.getElementById(`ot-content-${meta.id}`);
+
+        let currentLoadedData = null;
+
+        function populateUnits() {
+            if (!unitSel) return;
+            const visible = OState.groupFilter === 'all'
+                ? meta.units
+                : meta.units.filter(u => u.groupHeb === OState.groupFilter);
+            unitSel.innerHTML = visible.map(u => `<option value="${esc(u.unitId)}">${esc(u.titleHeb)} (${u.chapterCount})</option>`).join('');
+            if (!visible.some(u => u.unitId === OState.unitId) && visible.length) {
+                OState.unitId = visible[0].unitId;
+                OState.chapIdx = 0;
+            }
+            unitSel.value = OState.unitId;
+        }
+
+        function syncControlUI() {
+            if (nikudBtn) {
+                nikudBtn.textContent = OState.withNikud ? 'ניקוד: מוצג' : 'ניקוד: מוסתר';
+                nikudBtn.classList.toggle('active', OState.withNikud);
+            }
+            if (boldBtn) boldBtn.classList.toggle('active', OState.isBold);
+            if (fontLbl) fontLbl.textContent = String(OState.fontSize);
+            section.classList.toggle('tp-focus-mode', OState.focusMode);
+            if (focusBtn) focusBtn.classList.toggle('active', OState.focusMode);
+        }
+
+        function highlightQuery(htmlSafeText, rawQuery) {
+            const q = stripN(rawQuery || '').trim();
+            if (q.length < 2) return htmlSafeText;
+            const pat = Array.from(q)
+                .map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+                .join('[\\u0591-\\u05C7]*');
+            return htmlSafeText.replace(new RegExp(pat + '[\\u0591-\\u05C7]*', 'g'), m => `<mark class="ot-highlight">${m}</mark>`);
+        }
+
+        function renderChapterUI(data) {
+            const chaps = data.chapters || [];
+            if (!chaps.length) {
+                contentEl.innerHTML = '<div style="text-align:center;padding:2rem;">אין תוכן זמין</div>';
+                return;
+            }
+            if (OState.chapIdx < 0 || OState.chapIdx >= chaps.length) OState.chapIdx = 0;
+
+            chapSel.innerHTML = chaps.map((c, idx) => {
+                const readMark = isChapRead(c.id) ? ' ✓' : '';
+                return `<option value="${idx}">${esc(c.titleHeb)}${readMark}</option>`;
+            }).join('');
+            chapSel.value = String(OState.chapIdx);
+
+            const cur = chaps[OState.chapIdx];
+            if (prevBtn) prevBtn.disabled = OState.chapIdx <= 0;
+            if (nextBtn) nextBtn.disabled = OState.chapIdx >= chaps.length - 1;
+
+            const rm = getReadMap();
+            const readCount = chaps.filter(c => rm[c.id]).length;
+            if (progLbl) progLbl.textContent = `נלמדו ${readCount} מתוך ${chaps.length}`;
+            if (readBtn) {
+                const done = isChapRead(cur.id);
+                readBtn.className = `tp-read-toggle-btn ${done ? 'read' : 'unread'}`;
+                readBtn.innerHTML = done
+                    ? '<i class="fa-solid fa-circle-check"></i> <span>נלמד</span>'
+                    : '<i class="fa-regular fa-circle-check"></i> <span>למדתי</span>';
+            }
+
+            syncControlUI();
+
+            const cardsHtml = (cur.paragraphs || []).map((p, idx) => {
+                const txtRaw = OState.withNikud ? p : stripN(p);
+                const safeTxt = OState.searchQuery.trim().length >= 2 && !OState.withNikud
+                    ? highlightQuery(esc(txtRaw), OState.searchQuery)
+                    : (OState.searchQuery.trim().length >= 2 ? highlightQuery(esc(txtRaw), OState.searchQuery) : esc(txtRaw));
+                return `
+                    <article class="ot-para-card">
+                        <span class="ot-para-badge">${esc(meta.itemPrefix)} ${toHebNum(idx + 1)}</span>
+                        <div class="ot-para-text" style="font-size:${OState.fontSize}px;font-weight:${OState.isBold ? 700 : 400};">${safeTxt}</div>
+                    </article>
+                `;
+            }).join('');
+
+            contentEl.innerHTML = `
+                <div class="sh-chapter-banner">
+                    <div class="sh-banner-title">${esc(data.titleHeb)} — ${esc(cur.titleHeb)}</div>
+                    <div class="sh-banner-meta">${cur.paragraphs.length} קטעים (${OState.chapIdx + 1} מתוך ${chaps.length})</div>
+                </div>
+                <div class="ot-para-list">${cardsHtml}</div>
+            `;
+            savePos();
+        }
+
+        function runSearch(q) {
+            OState.searchQuery = q || '';
+            const cleanQ = stripN(OState.searchQuery).trim();
+            if (!currentLoadedData || cleanQ.length < 2) {
+                searchBox.style.display = 'none';
+                searchBox.innerHTML = '';
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+                return;
+            }
+            const hits = [];
+            (currentLoadedData.chapters || []).forEach((ch, cIdx) => {
+                (ch.paragraphs || []).forEach((p, pIdx) => {
+                    const plain = stripN(p);
+                    if (plain.includes(cleanQ)) {
+                        hits.push({ cIdx, title: ch.titleHeb, pIdx, snippet: plain.slice(0, 150) });
+                    }
+                });
+            });
+            searchBox.style.display = 'block';
+            if (!hits.length) {
+                searchBox.innerHTML = `<div style="color:var(--text-muted);font-size:0.9rem;">לא נמצאו תוצאות עבור "${esc(cleanQ)}" ב${esc(currentLoadedData.titleHeb)}.</div>`;
+            } else {
+                const shown = hits.slice(0, 30);
+                searchBox.innerHTML = `
+                    <div style="font-weight:700;color:var(--accent-gold);margin-bottom:0.5rem;">נמצאו ${hits.length} התאמות ב${esc(currentLoadedData.titleHeb)}${hits.length > 30 ? ' (מציג 30 ראשונות)' : ''}:</div>
+                    ${shown.map(h => `
+                        <button type="button" class="ob-search-hit-card ot-search-jump" data-cidx="${h.cIdx}">
+                            <span style="font-weight:700;color:var(--accent-gold);font-size:0.86rem;">${esc(h.title)} • ${esc(meta.itemPrefix)} ${toHebNum(h.pIdx + 1)}</span>
+                            <span style="font-size:0.86rem;">${highlightQuery(esc(h.snippet), cleanQ)}...</span>
+                        </button>
+                    `).join('')}
+                `;
+                searchBox.querySelectorAll('.ot-search-jump').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        OState.chapIdx = Number(btn.getAttribute('data-cidx')) || 0;
+                        renderChapterUI(currentLoadedData);
+                        contentEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                });
+            }
+            renderChapterUI(currentLoadedData);
+        }
+
+        function loadAndRender() {
+            populateUnits();
+            syncControlUI();
+            if (!OState.unitId) return;
+            contentEl.innerHTML = `<div style="text-align:center;padding:3rem;color:var(--text-muted);">טוען את ${esc(meta.titleHeb)}...</div>`;
+            window.loadOfflineOralUnit(meta.id, OState.unitId)
+                .then(data => {
+                    currentLoadedData = data;
+                    if (searchBox) { searchBox.style.display = 'none'; searchBox.innerHTML = ''; }
+                    if (searchInput) searchInput.value = '';
+                    OState.searchQuery = '';
+                    renderChapterUI(data);
+                })
+                .catch(err => {
+                    contentEl.innerHTML = `<div style="text-align:center;padding:2rem;color:#e53e3e;">שגיאה בטעינה: ${esc(err && err.message)}</div>`;
+                });
+        }
+
+        if (groupSel) {
+            groupSel.addEventListener('change', () => {
+                OState.groupFilter = groupSel.value;
+                OState.chapIdx = 0;
+                populateUnits();
+                loadAndRender();
+            });
+        }
+        if (unitSel) {
+            unitSel.addEventListener('change', () => {
+                OState.unitId = unitSel.value;
+                OState.chapIdx = 0;
+                loadAndRender();
+            });
+        }
+        chapSel.addEventListener('change', () => {
+            OState.chapIdx = Number(chapSel.value) || 0;
+            if (currentLoadedData) {
+                renderChapterUI(currentLoadedData);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        });
+        prevBtn.addEventListener('click', () => {
+            if (!currentLoadedData || OState.chapIdx <= 0) return;
+            OState.chapIdx -= 1;
+            renderChapterUI(currentLoadedData);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        nextBtn.addEventListener('click', () => {
+            if (!currentLoadedData || OState.chapIdx >= currentLoadedData.chapters.length - 1) return;
+            OState.chapIdx += 1;
+            renderChapterUI(currentLoadedData);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        readBtn.addEventListener('click', () => {
+            if (!currentLoadedData) return;
+            const c = currentLoadedData.chapters[OState.chapIdx];
+            if (!c) return;
+            toggleChapRead(c.id);
+            renderChapterUI(currentLoadedData);
+        });
+        searchInput.addEventListener('input', () => runSearch(searchInput.value));
+        focusBtn.addEventListener('click', () => {
+            OState.focusMode = !OState.focusMode;
+            syncControlUI();
+        });
+        nikudBtn.addEventListener('click', () => {
+            OState.withNikud = !OState.withNikud;
+            savePrefs();
+            if (currentLoadedData) renderChapterUI(currentLoadedData);
+            else syncControlUI();
+        });
+        boldBtn.addEventListener('click', () => {
+            OState.isBold = !OState.isBold;
+            savePrefs();
+            if (currentLoadedData) renderChapterUI(currentLoadedData);
+            else syncControlUI();
+        });
+        fontDec.addEventListener('click', () => {
+            if (OState.fontSize > 14) {
+                OState.fontSize -= 2;
+                savePrefs();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+                else syncControlUI();
+            }
+        });
+        fontInc.addEventListener('click', () => {
+            if (OState.fontSize < 34) {
+                OState.fontSize += 2;
+                savePrefs();
+                if (currentLoadedData) renderChapterUI(currentLoadedData);
+                else syncControlUI();
+            }
+        });
+        copyBtn.addEventListener('click', () => {
+            if (!currentLoadedData) return;
+            const c = currentLoadedData.chapters[OState.chapIdx];
+            if (!c) return;
+            const lines = [`${currentLoadedData.titleHeb} — ${c.titleHeb}`];
+            (c.paragraphs || []).forEach(p => lines.push(OState.withNikud ? p : stripN(p)));
+            if (window.copyPlainText) window.copyPlainText(lines.join('\n\n'), copyBtn);
+        });
+
+        populateUnits();
+        syncControlUI();
+        viewRenderers[viewId] = loadAndRender;
+    });
+
+    window.renderOralTorahView = function(viewId) {
+        if (viewRenderers[viewId]) viewRenderers[viewId]();
+    };
+}
+
 
 
 

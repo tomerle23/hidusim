@@ -94,6 +94,61 @@
                     </div>
                 </div>
 
+                <div class="nav-dropdown-wrap" id="nav-oral-torah-dropdown">
+                    <button type="button" id="nav-oral-torah-menu-btn" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+                        <i class="fa-solid fa-landmark"></i> <span>תורה שבעל פה</span> <i class="fa-solid fa-chevron-down" style="font-size: 0.68rem;"></i>
+                    </button>
+                    <div id="nav-oral-torah-menu" class="nav-dropdown-menu" style="display: none;" role="menu">
+                        <div class="nav-dropdown-group-label">משנה ותלמוד (מקור בלבד)</div>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-mishnah-view" role="menuitem">
+                            <i class="fa-solid fa-list-check"></i> משנה (שישה סדרים)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-bavli-view" role="menuitem">
+                            <i class="fa-solid fa-book-bible"></i> תלמוד בבלי (ל״ז מסכתות)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-yerushalmi-view" role="menuitem">
+                            <i class="fa-solid fa-torah"></i> תלמוד ירושלמי (ל״ט מסכתות)
+                        </button>
+                        <div class="nav-dropdown-group-label">מדרשי הלכה ואגדה</div>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-midrash_rabbah-view" role="menuitem">
+                            <i class="fa-solid fa-book-open"></i> מדרש רבה
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-midrash_tanhuma-view" role="menuitem">
+                            <i class="fa-solid fa-scroll"></i> מדרש תנחומא (רגיל ובובר)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-pirkei_derabbi_eliezer-view" role="menuitem">
+                            <i class="fa-solid fa-feather"></i> פרקי דרבי אליעזר
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-mekhilta-view" role="menuitem">
+                            <i class="fa-solid fa-scale-balanced"></i> מכילתא (דר״י ודרשב״י)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-sifra-view" role="menuitem">
+                            <i class="fa-solid fa-gavel"></i> ספרא (תורת כהנים)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-sifrei-view" role="menuitem">
+                            <i class="fa-solid fa-book"></i> ספרי ומדרש תנאים
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-yalkut_shimoni-view" role="menuitem">
+                            <i class="fa-solid fa-layer-group"></i> ילקוט שמעוני (תורה ונ״ך)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-pesikta_eliyahu-view" role="menuitem">
+                            <i class="fa-solid fa-scroll"></i> פסיקתא ותנא דבי אליהו
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-midrash_nach-view" role="menuitem">
+                            <i class="fa-solid fa-book-reader"></i> מדרשי נ״ך (תהילים, משלי, שמואל)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-ein_yaakov-view" role="menuitem">
+                            <i class="fa-solid fa-gem"></i> עין יעקב (אגדות הש״ס)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-otzar_midrashim-view" role="menuitem">
+                            <i class="fa-solid fa-boxes-stacked"></i> אוצר מדרשים (אייזנשטיין)
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="oral-midrash_more-view" role="menuitem">
+                            <i class="fa-solid fa-folder-open"></i> מדרשי אגדה וכרונולוגיה נוספים
+                        </button>
+                    </div>
+                </div>
+
                 <button class="nav-link admin-only" data-target="admin-requests-view" id="nav-admin-requests" style="display: none !important;">
                     <i class="fa-solid fa-clipboard-check"></i> ניהול בקשות <span class="badge" id="pending-requests-badge" style="display: none; background: #e53e3e; color: white; padding: 0.1rem 0.4rem; border-radius: 10px; font-size: 0.75rem; margin-right: 0.25rem;">0</span>
                 </button>
@@ -1638,6 +1693,23 @@
             <section id="book-tanya-view" class="page-view ob-book-view" data-book-id="tanya"></section>
             <section id="book-likutei_moharan-view" class="page-view ob-book-view" data-book-id="likutei_moharan"></section>
 
+            <!-- VIEWS: 9 DEDICATED PHASE C ORAL TORAH CORPORA -->
+            <section id="oral-mishnah-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="mishnah"></section>
+            <section id="oral-bavli-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="bavli"></section>
+            <section id="oral-yerushalmi-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="yerushalmi"></section>
+            <section id="oral-midrash_rabbah-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="midrash_rabbah"></section>
+            <section id="oral-midrash_tanhuma-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="midrash_tanhuma"></section>
+            <section id="oral-pirkei_derabbi_eliezer-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="pirkei_derabbi_eliezer"></section>
+            <section id="oral-mekhilta-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="mekhilta"></section>
+            <section id="oral-sifra-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="sifra"></section>
+            <section id="oral-sifrei-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="sifrei"></section>
+            <section id="oral-yalkut_shimoni-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="yalkut_shimoni"></section>
+            <section id="oral-pesikta_eliyahu-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="pesikta_eliyahu"></section>
+            <section id="oral-midrash_nach-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="midrash_nach"></section>
+            <section id="oral-ein_yaakov-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="ein_yaakov"></section>
+            <section id="oral-otzar_midrashim-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="otzar_midrashim"></section>
+            <section id="oral-midrash_more-view" class="page-view ob-book-view ot-corpus-view" data-corpus-id="midrash_more"></section>
+
             <section id="admin-requests-view" class="page-view">
                 <div class="editor-container" style="max-width: 900px;">
                     <h2 class="logo-title" style="font-size: 2.2rem; text-align: center; margin-bottom: 0.5rem;"><i class="fa-solid fa-clipboard-check"></i> ניהול בקשות פרסום</h2>
@@ -1920,6 +1992,7 @@
     <script src="tanakh_chapter_summaries.js"></script>
     <script src="offline_data/sefer_hachinuch_index.js"></script>
     <script src="offline_data/phase_b_catalog.js"></script>
+    <script src="offline_data/phase_c_catalog.js"></script>
     <script src="data.js"></script>
     <script src="parser.js"></script>
     <script src="app.js"></script>
