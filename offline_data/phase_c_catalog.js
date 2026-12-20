@@ -2441,3 +2441,33 @@ window.PhaseCCorporaCatalog = [
         return pendingLoads[key];
     };
 })();
+
+window.OfflineOralSimple = window.OfflineOralSimple || {};
+window.PhaseCSimpleManifest = {"pesikta_eliyahu/eliyahu_rabbah": true, "pesikta_eliyahu/eliyahu_zuta": true};
+
+(function() {
+    const pendingSimple = {};
+    window.loadOfflineOralSimple = function(corpusId, unitId) {
+        const key = corpusId + "/" + unitId;
+        if (window.OfflineOralSimple && window.OfflineOralSimple[key]) {
+            return Promise.resolve(window.OfflineOralSimple[key]);
+        }
+        if (!window.PhaseCSimpleManifest || !window.PhaseCSimpleManifest[key]) {
+            return Promise.resolve({});
+        }
+        if (pendingSimple[key]) return pendingSimple[key];
+        const src = "offline_data/oral_torah_simple/" + encodeURIComponent(corpusId) + "/" + encodeURIComponent(unitId) + ".js";
+        pendingSimple[key] = new Promise(function(resolve) {
+            const s = document.createElement("script");
+            s.src = src;
+            s.onload = function() {
+                resolve((window.OfflineOralSimple && window.OfflineOralSimple[key]) || {});
+            };
+            s.onerror = function() {
+                resolve({});
+            };
+            document.head.appendChild(s);
+        });
+        return pendingSimple[key];
+    };
+})();

@@ -205,7 +205,7 @@ window.loadOfflineBookData = function(bookId, partId) {
 
 window.OfflineBooksSimple = window.OfflineBooksSimple || {};
 window.OfflineZoharSimple = window.OfflineZoharSimple || {};
-window.PhaseBSimpleManifest = {"zohar": ["Deut", "Gen", "Lev", "Num", "intro"], "chovot_halevavot": true, "kuzari": true, "likutei_moharan": true, "mesillat_yesharim": true, "moreh_nevukhim": true, "orchot_tzadikim": true, "tanya": true};
+window.PhaseBSimpleManifest = {"zohar": ["Deut", "Exod", "Gen", "Lev", "Num", "intro"], "chovot_halevavot": true, "kuzari": true, "likutei_moharan": true, "mesillat_yesharim": true, "moreh_nevukhim": true, "orchot_tzadikim": true, "tanya": true};
 
 window.loadOfflineBookSimple = function(bookId, partId) {
     const mf = window.PhaseBSimpleManifest || {};
