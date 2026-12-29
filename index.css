@@ -4530,6 +4530,131 @@ body[data-bg="dark"] {
     color: var(--text-primary);
 }
 
+.tp-started-book-item.is-completed .tp-started-book-name {
+    color: #15803d;
+}
+
+.tp-started-book-item.is-started .tp-started-book-name {
+    color: #b45309;
+}
+
+.tp-started-book-item.is-completed .tp-started-mini-fill {
+    background: #16a34a;
+}
+
+.tp-started-book-item.is-started .tp-started-mini-fill {
+    background: #eab308;
+}
+
+.tp-started-status-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.tp-started-status-badge.is-completed {
+    background: rgba(22, 163, 74, 0.14);
+    color: #15803d;
+    border: 1px solid rgba(22, 163, 74, 0.35);
+}
+
+.tp-started-status-badge.is-started {
+    background: rgba(234, 179, 8, 0.16);
+    color: #b45309;
+    border: 1px solid rgba(234, 179, 8, 0.42);
+}
+
+.nav-dropdown-item.book-status-completed {
+    color: #15803d !important;
+    font-weight: 700;
+}
+
+.nav-dropdown-item.book-status-started {
+    color: #b45309 !important;
+    font-weight: 600;
+}
+
+body[data-bg="dark"] .tp-started-book-item.is-completed .tp-started-book-name,
+body[data-bg="dark"] .nav-dropdown-item.book-status-completed {
+    color: #4ade80 !important;
+}
+
+body[data-bg="dark"] .tp-started-book-item.is-started .tp-started-book-name,
+body[data-bg="dark"] .nav-dropdown-item.book-status-started {
+    color: #facc15 !important;
+}
+
+body[data-bg="dark"] .tp-started-book-item.is-completed .tp-started-mini-fill {
+    background: #4ade80;
+}
+
+body[data-bg="dark"] .tp-started-book-item.is-started .tp-started-mini-fill {
+    background: #facc15;
+}
+
+body[data-bg="dark"] .tp-started-status-badge.is-completed {
+    background: rgba(74, 222, 128, 0.18);
+    color: #4ade80;
+    border-color: rgba(74, 222, 128, 0.42);
+}
+
+body[data-bg="dark"] .tp-started-status-badge.is-started {
+    background: rgba(250, 204, 21, 0.16);
+    color: #facc15;
+    border-color: rgba(250, 204, 21, 0.42);
+}
+
+.tp-layer-btn.tp-layer-mikra.active {
+    opacity: 1;
+    background: rgba(120, 82, 42, 0.14);
+    border: 1px solid #78522a;
+    color: #5d3d1c;
+    font-weight: 700;
+}
+
+.tp-layer-btn.tp-layer-mikra.active .tp-layer-state {
+    background: rgba(120, 82, 42, 0.18);
+}
+
+body[data-bg="dark"] .tp-layer-btn.tp-layer-mikra.active {
+    background: rgba(245, 222, 179, 0.14);
+    border-color: rgba(245, 222, 179, 0.55);
+    color: #f5deb3;
+}
+
+body[data-bg="dark"] .tp-layer-btn.tp-layer-mikra.active .tp-layer-state {
+    background: rgba(245, 222, 179, 0.22);
+}
+
+.tp-layer-btn.tp-layer-chazal.active {
+    opacity: 1;
+    background: rgba(14, 116, 144, 0.14);
+    border: 1px solid rgba(14, 116, 144, 0.65);
+    color: #0e7490;
+    font-weight: 700;
+}
+
+.tp-layer-btn.tp-layer-chazal.active .tp-layer-state {
+    background: rgba(14, 116, 144, 0.18);
+}
+
+body[data-bg="dark"] .tp-layer-btn.tp-layer-chazal.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.6);
+    color: #7dd3fc;
+}
+
+body[data-bg="dark"] .tp-layer-btn.tp-layer-chazal.active .tp-layer-state {
+    background: rgba(56, 189, 248, 0.22);
+}
+
+body.chazal-xref-hidden .tp-chazal-badge,
+body.chazal-xref-hidden .chazal-xref-section-wrap {
+    display: none !important;
+}
+
 .tp-started-current-badge {
     font-size: 0.72rem;
     font-weight: 700;

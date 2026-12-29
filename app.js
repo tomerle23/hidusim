@@ -5240,14 +5240,14 @@ function initUnifiedAnalysis() {
             `;
         }
 
-        innerHtml += `<div id="uva-detail-chazal-box" style="margin-top: 1.5rem; border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+        innerHtml += `<div id="uva-detail-chazal-box" class="chazal-xref-section-wrap" style="margin-top: 1.5rem; border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
             <h4 style="color: var(--accent-gold); margin: 0 0 0.75rem 0; font-size: 1.15rem;"><i class="fa-solid fa-diagram-project"></i> הצלבות חז״ל ומקורות לפסוק</h4>
             <div id="uva-detail-chazal-inner"></div>
         </div>`;
 
         contentEl.innerHTML = innerHtml;
         const chazalDetailInner = document.getElementById('uva-detail-chazal-inner');
-        if (chazalDetailInner && window.renderChazalLinksPanel && v.bookOsis) {
+        if (chazalDetailInner && window.renderChazalLinksPanel && v.bookOsis && (!window.ChazalXrefPrefs || window.ChazalXrefPrefs.isEnabled())) {
             window.renderChazalLinksPanel(chazalDetailInner, v.bookOsis, v.chapter, v.verse, sourceText);
         }
         panel.style.display = 'block';
@@ -5845,8 +5845,9 @@ function initUnifiedAnalysis() {
             const cxCard = document.getElementById('uva-chazal-links-card');
             const cxBody = document.getElementById('uva-chazal-links-body');
             const cxLbl = document.getElementById('uva-chazal-verse-lbl');
+            const chazalOn = !window.ChazalXrefPrefs || window.ChazalXrefPrefs.isEnabled();
             if (cxCard && cxBody && window.renderChazalLinksPanel) {
-                if (matchedVerse && matchedVerse.bookOsis) {
+                if (matchedVerse && matchedVerse.bookOsis && chazalOn) {
                     const vLbl = `${matchedVerse.bookHeb} ${numberToHebrew(matchedVerse.chapter)}:${numberToHebrew(matchedVerse.verse)}`;
                     if (cxLbl) cxLbl.textContent = vLbl;
                     cxCard.style.display = 'block';
@@ -7994,6 +7995,510 @@ window.ReaderWidthEngine = (function() {
 })();
 
 // ==========================================
+// --- SHARED CHAZAL XREF TOGGLE PREFS ---
+// ==========================================
+window.ChazalXrefPrefs = (() => {
+    const KEY = 'chazal_xref_enabled_v1';
+    let enabled = true;
+    const listeners = [];
+
+    try {
+        const raw = localStorage.getItem(KEY);
+        if (raw === '0' || raw === 'false') enabled = false;
+    } catch (e) {}
+
+    function applyBodyClass() {
+        if (document.body) {
+            document.body.classList.toggle('chazal-xref-hidden', !enabled);
+        }
+    }
+
+    function syncButtonEl(btn) {
+        if (!btn) return;
+        btn.classList.toggle('active', enabled);
+        btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        const st = btn.querySelector('.tp-layer-state');
+        if (st) st.textContent = enabled ? 'מוצג' : 'מוסתר';
+    }
+
+    function notify() {
+        applyBodyClass();
+        ['pv-toggle-chazal', 'tp-toggle-chazal', 'uva-toggle-chazal'].forEach(id => {
+            syncButtonEl(document.getElementById(id));
+        });
+        listeners.forEach(fn => {
+            try { fn(enabled); } catch (e) {}
+        });
+    }
+
+    function setEnabled(val) {
+        enabled = Boolean(val);
+        try { localStorage.setItem(KEY, enabled ? '1' : '0'); } catch (e) {}
+        notify();
+    }
+
+    function toggle() {
+        setEnabled(!enabled);
+        return enabled;
+    }
+
+    function isEnabled() {
+        return enabled;
+    }
+
+    function bindButton(btn, onToggle) {
+        if (!btn) return;
+        syncButtonEl(btn);
+        btn.addEventListener('click', () => {
+            const next = toggle();
+            if (typeof onToggle === 'function') onToggle(next);
+        });
+    }
+
+    function subscribe(fn) {
+        if (typeof fn === 'function') listeners.push(fn);
+    }
+
+    function init() {
+        applyBodyClass();
+        ['pv-toggle-chazal', 'tp-toggle-chazal', 'uva-toggle-chazal'].forEach(id => {
+            syncButtonEl(document.getElementById(id));
+        });
+    }
+
+    return { isEnabled, setEnabled, toggle, bindButton, subscribe, init };
+})();
+
+// ==========================================
+// --- SHARED STARTED BOOKS HUB (KABBALAH & ORAL TORAH) ---
+// ==========================================
+window.StartedBooksHub = (() => {
+    const KAB_HIST_KEY = 'kabbalah_book_history_v1';
+    const ORAL_HIST_KEY = 'oral_torah_book_history_v1';
+    const mounts = { kabbalah: [], oral: [] };
+    let openPopoverWrap = null;
+
+    const esc = s => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    function readJson(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            const p = raw ? JSON.parse(raw) : fallback;
+            return p && typeof p === 'object' ? p : fallback;
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function writeJson(key, obj) {
+        try { localStorage.setItem(key, JSON.stringify(obj || {})); } catch (e) {}
+    }
+
+    function countTruthy(mapObj) {
+        if (!mapObj || typeof mapObj !== 'object') return 0;
+        let n = 0;
+        for (const k in mapObj) {
+            if (Object.prototype.hasOwnProperty.call(mapObj, k) && mapObj[k]) n++;
+        }
+        return n;
+    }
+
+    function closeAllPopovers() {
+        if (openPopoverWrap) {
+            const btn = openPopoverWrap.querySelector('.tp-started-books-btn');
+            const pop = openPopoverWrap.querySelector('.tp-started-books-popover');
+            if (btn) {
+                btn.classList.remove('active');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+            if (pop) pop.style.display = 'none';
+            openPopoverWrap = null;
+        }
+    }
+
+    document.addEventListener('click', (e) => {
+        if (openPopoverWrap && !openPopoverWrap.contains(e.target)) {
+            closeAllPopovers();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && openPopoverWrap) {
+            closeAllPopovers();
+        }
+    });
+
+    function recordKabbalahVisit(bookId, info = {}) {
+        if (!bookId) return;
+        const hist = readJson(KAB_HIST_KEY, {});
+        const prev = hist[bookId] || {};
+        hist[bookId] = {
+            ...prev,
+            ...info,
+            visitedAt: Date.now()
+        };
+        writeJson(KAB_HIST_KEY, hist);
+        refreshScope('kabbalah');
+    }
+
+    function removeKabbalahHistory(bookId) {
+        const hist = readJson(KAB_HIST_KEY, {});
+        if (hist[bookId]) {
+            delete hist[bookId];
+            writeJson(KAB_HIST_KEY, hist);
+        }
+        refreshScope('kabbalah');
+    }
+
+    function getKabbalahItems() {
+        const hist = readJson(KAB_HIST_KEY, {});
+        const items = [];
+
+        // 1) Sefer HaChinuch
+        const shReadMap = readJson('sefer_hachinuch_read_mitzvot', {});
+        const shReadCount = countTruthy(shReadMap);
+        const shTotal = 613;
+        const shHist = hist['sefer_hachinuch'];
+        if (shReadCount > 0 || shHist) {
+            const lastNum = (shHist && shHist.mitzvahNum)
+                || parseInt(localStorage.getItem('sefer_hachinuch_last_mitzvah'), 10)
+                || 1;
+            const resumeNum = (lastNum >= 1 && lastNum <= shTotal) ? lastNum : 1;
+            items.push({
+                scope: 'kabbalah',
+                key: 'sefer_hachinuch',
+                title: 'ספר החינוך',
+                resumeLabel: `מצווה ${typeof numberToHebrew === 'function' ? numberToHebrew(resumeNum) : resumeNum} (${resumeNum})`,
+                readCount: shReadCount,
+                totalCount: shTotal,
+                unitWord: 'מצוות',
+                percent: Math.round((shReadCount / shTotal) * 100),
+                isCompleted: shReadCount >= shTotal,
+                visitedAt: (shHist && shHist.visitedAt) || 0,
+                navTarget: 'sefer-hachinuch-view',
+                mitzvahNum: resumeNum
+            });
+        }
+
+        // 2) Phase B books
+        const catalog = Array.isArray(window.PhaseBBooksCatalog) ? window.PhaseBBooksCatalog : [];
+        catalog.forEach(meta => {
+            const rMap = readJson(`offline_book_read_${meta.id}`, {});
+            const readCount = countTruthy(rMap);
+            const total = meta.chapterCount || 0;
+            const h = hist[meta.id];
+            if (readCount === 0 && !h) return;
+            const pos = readJson(`offline_book_pos_${meta.id}`, {});
+            const partId = (h && h.partId) || pos.partId || '';
+            const chapIdx = typeof (h && h.chapIdx) === 'number' ? h.chapIdx : (typeof pos.chapIdx === 'number' ? pos.chapIdx : 0);
+            const isCompleted = total > 0 && readCount >= total;
+            items.push({
+                scope: 'kabbalah',
+                key: meta.id,
+                title: meta.titleHeb || meta.id,
+                resumeLabel: `פרק/יחידה ${(chapIdx || 0) + 1}`,
+                readCount,
+                totalCount: total,
+                unitWord: 'פרקים',
+                percent: total > 0 ? Math.min(100, Math.round((readCount / total) * 100)) : 0,
+                isCompleted,
+                visitedAt: (h && h.visitedAt) || 0,
+                navTarget: `book-${meta.id}-view`,
+                bookId: meta.id,
+                partId,
+                chapIdx
+            });
+        });
+
+        items.sort((a, b) => b.visitedAt - a.visitedAt);
+        return items;
+    }
+
+    function recordOralVisit(corpusId, unitId, info = {}) {
+        if (!corpusId || !unitId) return;
+        const key = `${corpusId}::${unitId}`;
+        const hist = readJson(ORAL_HIST_KEY, {});
+        const prev = hist[key] || {};
+        hist[key] = {
+            ...prev,
+            corpusId,
+            unitId,
+            ...info,
+            visitedAt: Date.now()
+        };
+        writeJson(ORAL_HIST_KEY, hist);
+        refreshScope('oral');
+    }
+
+    function removeOralHistory(key) {
+        const hist = readJson(ORAL_HIST_KEY, {});
+        if (hist[key]) {
+            delete hist[key];
+            writeJson(ORAL_HIST_KEY, hist);
+        }
+        refreshScope('oral');
+    }
+
+    function getOralItems() {
+        const hist = readJson(ORAL_HIST_KEY, {});
+        const catalog = Array.isArray(window.PhaseCCorporaCatalog) ? window.PhaseCCorporaCatalog : [];
+        const unitMetaMap = {};
+        catalog.forEach(c => {
+            (c.units || []).forEach(u => {
+                unitMetaMap[`${c.id}::${u.unitId}`] = { corpus: c, unit: u };
+            });
+        });
+
+        const items = [];
+        Object.keys(hist).forEach(key => {
+            const h = hist[key];
+            if (!h || !h.corpusId || !h.unitId) return;
+            const info = unitMetaMap[key];
+            if (!info) return;
+            const total = h.totalChapters || info.unit.chapterCount || 0;
+            const readCount = typeof h.readCount === 'number' ? h.readCount : 0;
+            const chapIdx = typeof h.chapIdx === 'number' ? h.chapIdx : 0;
+            const isCompleted = total > 0 && readCount >= total;
+            items.push({
+                scope: 'oral',
+                key,
+                corpusId: h.corpusId,
+                unitId: h.unitId,
+                chapIdx,
+                title: info.corpus.units.length > 1 ? `${info.corpus.titleHeb} — ${info.unit.titleHeb}` : info.corpus.titleHeb,
+                resumeLabel: `${info.corpus.chapLabel || 'פרק'} ${chapIdx + 1}`,
+                readCount,
+                totalCount: total,
+                unitWord: 'יחידות',
+                percent: total > 0 ? Math.min(100, Math.round((readCount / total) * 100)) : 0,
+                isCompleted,
+                visitedAt: h.visitedAt || 0,
+                navTarget: `oral-${h.corpusId}-view`
+            });
+        });
+
+        items.sort((a, b) => b.visitedAt - a.visitedAt);
+        return items;
+    }
+
+    function applyNavStatusClasses(scope) {
+        if (scope === 'kabbalah') {
+            const items = getKabbalahItems();
+            const byTarget = {};
+            items.forEach(it => { byTarget[it.navTarget] = it; });
+            document.querySelectorAll('#nav-kabbalah-menu .nav-dropdown-item[data-target]').forEach(el => {
+                const t = el.getAttribute('data-target');
+                const it = byTarget[t];
+                el.classList.remove('book-status-completed', 'book-status-started');
+                if (it) {
+                    el.classList.add(it.isCompleted ? 'book-status-completed' : 'book-status-started');
+                }
+            });
+        } else if (scope === 'oral') {
+            const items = getOralItems();
+            const catalog = Array.isArray(window.PhaseCCorporaCatalog) ? window.PhaseCCorporaCatalog : [];
+            const corpusStats = {};
+            items.forEach(it => {
+                if (!corpusStats[it.corpusId]) corpusStats[it.corpusId] = { startedUnits: 0, completedUnits: 0 };
+                corpusStats[it.corpusId].startedUnits++;
+                if (it.isCompleted) corpusStats[it.corpusId].completedUnits++;
+            });
+            document.querySelectorAll('#nav-oral-torah-menu .nav-dropdown-item[data-target]').forEach(el => {
+                const t = el.getAttribute('data-target');
+                const m = /^oral-(.+)-view$/.exec(t || '');
+                el.classList.remove('book-status-completed', 'book-status-started');
+                if (!m) return;
+                const cid = m[1];
+                const st = corpusStats[cid];
+                const cMeta = catalog.find(c => c.id === cid);
+                if (!st || !cMeta) return;
+                const allUnitsDone = (cMeta.units || []).length > 0 && st.completedUnits >= cMeta.units.length;
+                el.classList.add(allUnitsDone ? 'book-status-completed' : 'book-status-started');
+            });
+
+            // Also update unit dropdown options for started/completed units
+            const byUnit = {};
+            items.forEach(it => { byUnit[`${it.corpusId}::${it.unitId}`] = it; });
+            catalog.forEach(c => {
+                const unitSel = document.getElementById(`ot-unit-${c.id}`);
+                if (!unitSel) return;
+                Array.from(unitSel.options).forEach(opt => {
+                    const it = byUnit[`${c.id}::${opt.value}`];
+                    const base = opt.getAttribute('data-base-label') || opt.textContent.replace(/^[✓◐]\s+/, '');
+                    if (!opt.getAttribute('data-base-label')) opt.setAttribute('data-base-label', base);
+                    if (it && it.isCompleted) {
+                        opt.textContent = `✓ ${base}`;
+                        opt.style.color = '#15803d';
+                        opt.style.fontWeight = '700';
+                    } else if (it) {
+                        opt.textContent = `◐ ${base}`;
+                        opt.style.color = '#b45309';
+                        opt.style.fontWeight = '600';
+                    } else {
+                        opt.textContent = base;
+                        opt.style.color = '';
+                        opt.style.fontWeight = '';
+                    }
+                });
+            });
+        }
+    }
+
+    function renderPopoverContent(scope, popEl, currentKey) {
+        const items = scope === 'kabbalah' ? getKabbalahItems() : getOralItems();
+        if (items.length === 0) {
+            popEl.innerHTML = `
+                <div class="tp-started-popover-header">
+                    <span><i class="fa-solid fa-clock-rotate-left" style="color: var(--accent-gold); margin-left: 0.3rem;"></i> ספרים שהתחלתי</span>
+                </div>
+                <div class="tp-started-empty">עדיין לא נפתחו ספרים או סומנו פרקים בקטגוריה זו.</div>
+            `;
+            return;
+        }
+        const listHtml = items.map(it => {
+            const isCurr = currentKey && it.key === currentKey;
+            const statusCls = it.isCompleted ? ' is-completed' : ' is-started';
+            const statusBadge = it.isCompleted
+                ? '<span class="tp-started-status-badge is-completed">הושלם ✓</span>'
+                : '<span class="tp-started-status-badge is-started">בתהליך</span>';
+            const removeHtml = it.readCount === 0
+                ? `<button type="button" class="tp-started-remove-btn" data-hub-remove="${esc(it.key)}" title="הסר מרשימת הספרים הפתוחים" aria-label="הסר">×</button>`
+                : '';
+            return `
+                <div class="tp-started-book-row">
+                    <button type="button" class="tp-started-book-item${statusCls}${isCurr ? ' is-current' : ''}" data-hub-open="${esc(it.key)}">
+                        <div class="tp-started-book-top">
+                            <span class="tp-started-book-name">${esc(it.title)}</span>
+                            <span style="display: inline-flex; gap: 0.25rem; align-items: center;">
+                                ${isCurr ? '<span class="tp-started-current-badge">נוכחי</span>' : ''}
+                                ${statusBadge}
+                            </span>
+                        </div>
+                        <div class="tp-started-book-sub">
+                            <span>המשך מ${esc(it.resumeLabel)}</span>
+                            <span>${it.readCount}/${it.totalCount} ${esc(it.unitWord)} (${it.percent}%)</span>
+                        </div>
+                        <div class="tp-started-mini-bar">
+                            <div class="tp-started-mini-fill" style="width: ${it.percent}%;"></div>
+                        </div>
+                    </button>
+                    ${removeHtml}
+                </div>
+            `;
+        }).join('');
+
+        popEl.innerHTML = `
+            <div class="tp-started-popover-header">
+                <span><i class="fa-solid fa-clock-rotate-left" style="color: var(--accent-gold); margin-left: 0.3rem;"></i> פתיחה מהירה (${items.length})</span>
+            </div>
+            <div class="tp-started-books-list">${listHtml}</div>
+        `;
+
+        popEl.querySelectorAll('[data-hub-open]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const k = btn.getAttribute('data-hub-open');
+                const target = items.find(x => x.key === k);
+                if (!target) return;
+                closeAllPopovers();
+                if (scope === 'kabbalah') {
+                    if (target.key === 'sefer_hachinuch' && typeof window.openMitzvahInSeferHaChinuch === 'function') {
+                        window.openMitzvahInSeferHaChinuch(target.mitzvahNum || 1);
+                    } else if (typeof window.openOfflineBookLocation === 'function') {
+                        window.openOfflineBookLocation(target.bookId, target.partId, target.chapIdx);
+                    }
+                } else if (scope === 'oral') {
+                    if (typeof window.openOralTorahLocation === 'function') {
+                        window.openOralTorahLocation(target.corpusId, target.unitId, target.chapIdx);
+                    }
+                }
+            });
+        });
+
+        popEl.querySelectorAll('[data-hub-remove]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const k = btn.getAttribute('data-hub-remove');
+                if (scope === 'kabbalah') removeKabbalahHistory(k);
+                else removeOralHistory(k);
+                renderPopoverContent(scope, popEl, currentKey);
+            });
+        });
+    }
+
+    function refreshScope(scope) {
+        const items = scope === 'kabbalah' ? getKabbalahItems() : getOralItems();
+        (mounts[scope] || []).forEach(m => {
+            if (!m.wrap) return;
+            const cnt = m.wrap.querySelector('.tp-tags-count-badge');
+            if (cnt) {
+                if (items.length > 0) {
+                    cnt.textContent = String(items.length);
+                    cnt.style.display = 'inline-flex';
+                } else {
+                    cnt.style.display = 'none';
+                }
+            }
+            const pop = m.wrap.querySelector('.tp-started-books-popover');
+            if (pop && pop.style.display === 'block') {
+                renderPopoverContent(scope, pop, typeof m.getCurrentKey === 'function' ? m.getCurrentKey() : '');
+            }
+        });
+        applyNavStatusClasses(scope);
+    }
+
+    function mountButton(containerEl, scope, getCurrentKey) {
+        if (!containerEl || (scope !== 'kabbalah' && scope !== 'oral')) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'tp-started-books-wrap tp-hide-in-focus';
+        wrap.setAttribute('data-started-scope', scope);
+        wrap.innerHTML = `
+            <button type="button" class="tp-chip-btn tp-started-books-btn" aria-expanded="false" aria-haspopup="true" title="פתיחה מהירה של ספרים שהתחלת לקרוא">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <span>ספרים שהתחלתי</span>
+                <span class="tp-tags-count-badge" style="display: none;">0</span>
+            </button>
+            <div class="tp-started-books-popover" style="display: none;" role="dialog" aria-label="ספרים שהתחלתי"></div>
+        `;
+        containerEl.appendChild(wrap);
+
+        const btn = wrap.querySelector('.tp-started-books-btn');
+        const pop = wrap.querySelector('.tp-started-books-popover');
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = openPopoverWrap === wrap;
+            closeAllPopovers();
+            if (!isOpen) {
+                renderPopoverContent(scope, pop, typeof getCurrentKey === 'function' ? getCurrentKey() : '');
+                pop.style.display = 'block';
+                pop.classList.remove('align-left');
+                const rect = pop.getBoundingClientRect();
+                if (rect.left < 8) pop.classList.add('align-left');
+                btn.classList.add('active');
+                btn.setAttribute('aria-expanded', 'true');
+                openPopoverWrap = wrap;
+            }
+        });
+
+        mounts[scope].push({ wrap, getCurrentKey });
+        refreshScope(scope);
+    }
+
+    return {
+        recordKabbalahVisit,
+        recordOralVisit,
+        getKabbalahItems,
+        getOralItems,
+        mountButton,
+        refreshScope,
+        applyNavStatusClasses
+    };
+})();
+
+// ==========================================
 // --- VIEW: PARASHOT & ALIYOT CONTINUOUS READING ---
 // ==========================================
 function initParashotView() {
@@ -8013,8 +8518,10 @@ function initParashotView() {
     const layoutContinuous3Btn = document.getElementById('pv-layout-continuous3');
     const layoutSplitBtn = document.getElementById('pv-layout-split');
     const layoutRowsBtn = document.getElementById('pv-layout-rows');
+    const toggleMikraBtn = document.getElementById('pv-toggle-mikra');
     const togglePeshatBtn = document.getElementById('pv-toggle-peshat');
     const toggleSimpleBtn = document.getElementById('pv-toggle-simple');
+    const toggleChazalBtn = document.getElementById('pv-toggle-chazal');
     const nikudWithBtn = document.getElementById('pv-nikud-with');
     const nikudWithoutBtn = document.getElementById('pv-nikud-without');
     const boldBtn = document.getElementById('pv-bold-btn');
@@ -8068,6 +8575,7 @@ function initParashotView() {
         currentParashaNum: 1, // 1 to 54
         currentAliyah: 'all', // 'all', '1'..'7', 'maftir'
         layout: 'aligned', // 'aligned' | 'continuous' | 'continuous3' | 'split' | 'rows'
+        showMikra: true,
         showPeshat: true,
         showSimple: true,
         withNikud: true,
@@ -8089,6 +8597,7 @@ function initParashotView() {
             if (saved && typeof saved === 'object') {
                 if (saved.layout === 'verses') saved.layout = 'aligned';
                 if (['aligned', 'continuous', 'continuous3', 'split', 'rows'].includes(saved.layout)) PvState.layout = saved.layout;
+                if (typeof saved.showMikra === 'boolean') PvState.showMikra = saved.showMikra;
                 if (typeof saved.showPeshat === 'boolean') PvState.showPeshat = saved.showPeshat;
                 if (typeof saved.showSimple === 'boolean') PvState.showSimple = saved.showSimple;
                 if (typeof saved.withNikud === 'boolean') PvState.withNikud = saved.withNikud;
@@ -8106,6 +8615,7 @@ function initParashotView() {
         try {
             localStorage.setItem(PV_PREFS_KEY, JSON.stringify({
                 layout: PvState.layout,
+                showMikra: PvState.showMikra,
                 showPeshat: PvState.showPeshat,
                 showSimple: PvState.showSimple,
                 withNikud: PvState.withNikud,
@@ -8159,6 +8669,12 @@ function initParashotView() {
             btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
         });
 
+        if (toggleMikraBtn) {
+            toggleMikraBtn.classList.toggle('active', PvState.showMikra);
+            toggleMikraBtn.setAttribute('aria-pressed', PvState.showMikra ? 'true' : 'false');
+            const st = toggleMikraBtn.querySelector('.tp-layer-state');
+            if (st) st.textContent = PvState.showMikra ? 'מוצג' : 'מוסתר';
+        }
         if (togglePeshatBtn) {
             togglePeshatBtn.classList.toggle('active', PvState.showPeshat);
             togglePeshatBtn.setAttribute('aria-pressed', PvState.showPeshat ? 'true' : 'false');
@@ -8368,10 +8884,28 @@ function initParashotView() {
         });
     });
 
-    // Display Toggles: Independent Peshat & Simple layers
+    // Display Toggles: Independent Mikra, Peshat, Simple & Chazal layers
+    function ensurePvLayerOn(toggledKey) {
+        if (!PvState.showMikra && !PvState.showPeshat && !PvState.showSimple) {
+            if (toggledKey === 'mikra') PvState.showPeshat = true;
+            else PvState.showMikra = true;
+        }
+    }
+
+    if (toggleMikraBtn) {
+        toggleMikraBtn.addEventListener('click', () => {
+            PvState.showMikra = !PvState.showMikra;
+            ensurePvLayerOn('mikra');
+            savePvPrefs();
+            syncPvControlsUI();
+            renderText();
+        });
+    }
+
     if (togglePeshatBtn) {
         togglePeshatBtn.addEventListener('click', () => {
             PvState.showPeshat = !PvState.showPeshat;
+            ensurePvLayerOn('peshat');
             savePvPrefs();
             syncPvControlsUI();
             renderText();
@@ -8381,10 +8915,15 @@ function initParashotView() {
     if (toggleSimpleBtn) {
         toggleSimpleBtn.addEventListener('click', () => {
             PvState.showSimple = !PvState.showSimple;
+            ensurePvLayerOn('simple');
             savePvPrefs();
             syncPvControlsUI();
             renderText();
         });
+    }
+
+    if (toggleChazalBtn && window.ChazalXrefPrefs) {
+        window.ChazalXrefPrefs.bindButton(toggleChazalBtn);
     }
 
     // Display Toggles: Nikud
@@ -8757,13 +9296,13 @@ function initParashotView() {
                 const text = PvState.withNikud ? v.originalText : v.cleanText;
                 const vNum = numberToHebrew(v.verse);
                 const peshatText = getVersePeshat(v);
-                if (isContMode && noLayers) {
-                    return PvState.showVerseNumbers ? `(${vNum}) ${text}` : text;
-                }
-                if (noLayers) {
+                if (noLayers && PvState.showMikra) {
                     return PvState.showVerseNumbers ? `(${vNum}) ${text}` : text;
                 }
                 const layersStr = formatPvLayerCopyText(peshatText, true);
+                if (!PvState.showMikra && layersStr) {
+                    return `(${vNum})${layersStr}\n`;
+                }
                 return `(${vNum}) [מקרא]: ${text}${layersStr}\n`;
             };
 
@@ -9028,8 +9567,13 @@ function initParashotView() {
             const hasPeshat = isPeshatSupported(g.parasha.bookHeb);
             const showP = PvState.showPeshat && hasPeshat;
             const showS = PvState.showSimple && hasPeshat;
-            const activeCols = 1 + (showP ? 1 : 0) + (showS ? 1 : 0);
+            const showM = PvState.showMikra || (!showP && !showS);
+            const activeCols = (showM ? 1 : 0) + (showP ? 1 : 0) + (showS ? 1 : 0);
             const colsClass = `cols-${activeCols}`;
+            if (window.ReaderWidthEngine && g === groups[0]) {
+                const pvMount = document.getElementById('pv-width-toolbar-mount');
+                window.ReaderWidthEngine.setActiveCols(viewSection, pvMount, 'parashot', activeCols);
+            }
             const showAliyahHeaders = PvState.scope === 'single' && PvState.currentAliyah === 'all';
 
             if (PvState.layout === 'aligned') {
@@ -9039,10 +9583,11 @@ function initParashotView() {
                 const header = document.createElement('div');
                 header.className = `tp-aligned-header ${colsClass}`;
                 header.innerHTML = `
+                    ${showM ? `
                     <div class="tp-aligned-th">
                         <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
                         <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.8;">(פסוקי התורה)</span>
-                    </div>
+                    </div>` : ''}
                     ${showP ? `
                     <div class="tp-aligned-th">
                         <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
@@ -9074,7 +9619,10 @@ function initParashotView() {
                     row.setAttribute('data-vkey', vKey);
                     row.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
 
-                    let rowHtml = `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
+                    let rowHtml = '';
+                    if (showM) {
+                        rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
+                    }
                     if (showP) {
                         rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-peshat">${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div></div>`;
                     }
@@ -9110,7 +9658,7 @@ function initParashotView() {
                     return { col, flow };
                 };
 
-                const mikraCol = createContCol('tp-continuous-col-mikra', `<span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">${modeBadge}</span>`);
+                const mikraCol = showM ? createContCol('tp-continuous-col-mikra', `<span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">${modeBadge}</span>`) : null;
                 const peshatCol = showP ? createContCol('tp-continuous-col-peshat', `<span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">${modeBadge}</span>`) : null;
                 const simpleCol = showS ? createContCol('tp-continuous-col-simple', `<span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">${modeBadge}</span>`) : null;
 
@@ -9134,16 +9682,18 @@ function initParashotView() {
                             h.innerHTML = `<i class="fa-solid fa-layer-group"></i> עליית ${aName}${suffix} <span style="font-size: 0.82em; opacity: 0.85; font-weight: normal; font-family: var(--font-sans);">(פרק ${cNum} פסוק ${vNum})</span>`;
                             flow.appendChild(h);
                         };
-                        addAliyahHead(mikraCol.flow);
+                        if (mikraCol) addAliyahHead(mikraCol.flow);
                         if (peshatCol) addAliyahHead(peshatCol.flow, ' - פשט');
                         if (simpleCol) addAliyahHead(simpleCol.flow, ' - הסבר פשוט');
                     }
 
                     if (isTriplets && (tripletCount === 0 || tripletCount >= 3)) {
                         tripletCount = 0;
-                        tripletM = document.createElement('div');
-                        tripletM.className = 'tp-cont-triplet-group';
-                        mikraCol.flow.appendChild(tripletM);
+                        if (mikraCol) {
+                            tripletM = document.createElement('div');
+                            tripletM.className = 'tp-cont-triplet-group';
+                            mikraCol.flow.appendChild(tripletM);
+                        }
                         if (peshatCol) {
                             tripletP = document.createElement('div');
                             tripletP.className = 'tp-cont-triplet-group';
@@ -9156,20 +9706,23 @@ function initParashotView() {
                         }
                     }
 
-                    const targetM = isTriplets ? tripletM : mikraCol.flow;
+                    const targetM = isTriplets ? tripletM : (mikraCol ? mikraCol.flow : null);
                     const targetP = isTriplets ? tripletP : (peshatCol ? peshatCol.flow : null);
                     const targetS = isTriplets ? tripletS : (simpleCol ? simpleCol.flow : null);
                     const needSpace = isTriplets ? tripletCount > 0 : (idx > 0 && !insertedAliyah);
 
                     const vNumInline = PvState.showVerseNumbers ? `<span class="tp-verse-num-inline">(${vNum})</span>` : '';
 
-                    const spanM = document.createElement('span');
-                    spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
-                    spanM.setAttribute('data-vkey', vKey);
-                    spanM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
-                    spanM.innerHTML = `${vNumInline}${mikraText}`;
-                    if (needSpace) targetM.appendChild(document.createTextNode(' '));
-                    targetM.appendChild(spanM);
+                    let spanM = null;
+                    if (mikraCol) {
+                        spanM = document.createElement('span');
+                        spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
+                        spanM.setAttribute('data-vkey', vKey);
+                        spanM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
+                        spanM.innerHTML = `${vNumInline}${mikraText}`;
+                        if (needSpace) targetM.appendChild(document.createTextNode(' '));
+                        targetM.appendChild(spanM);
+                    }
 
                     let spanP = null;
                     if (peshatCol) {
@@ -9194,10 +9747,10 @@ function initParashotView() {
                     }
 
                     if (isTriplets) tripletCount++;
-                    bindSyncedVerseGroup([spanM, spanP, spanS], v, spanM);
+                    bindSyncedVerseGroup([spanM, spanP, spanS], v, spanM || spanP || spanS);
                 });
 
-                grid.appendChild(mikraCol.col);
+                if (mikraCol) grid.appendChild(mikraCol.col);
                 if (peshatCol) grid.appendChild(peshatCol.col);
                 if (simpleCol) grid.appendChild(simpleCol.col);
                 textContent.appendChild(grid);
@@ -9205,17 +9758,21 @@ function initParashotView() {
                 const splitContainer = document.createElement('div');
                 splitContainer.className = `tp-split-container ${colsClass}`;
 
-                const colMikra = document.createElement('div');
-                colMikra.className = 'tp-split-column';
-                colMikra.innerHTML = `
-                    <div class="tp-split-col-header">
-                        <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
-                        <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(פסוקי התורה)</span>
-                    </div>
-                `;
-                const colMikraBody = document.createElement('div');
-                colMikraBody.className = 'tp-split-col-body';
-                colMikra.appendChild(colMikraBody);
+                let colMikra = null;
+                let colMikraBody = null;
+                if (showM) {
+                    colMikra = document.createElement('div');
+                    colMikra.className = 'tp-split-column';
+                    colMikra.innerHTML = `
+                        <div class="tp-split-col-header">
+                            <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
+                            <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(פסוקי התורה)</span>
+                        </div>
+                    `;
+                    colMikraBody = document.createElement('div');
+                    colMikraBody.className = 'tp-split-col-body';
+                    colMikra.appendChild(colMikraBody);
+                }
 
                 let colPeshat = null;
                 let colPeshatBody = null;
@@ -9264,17 +9821,20 @@ function initParashotView() {
                             d.innerHTML = `<span><i class="fa-solid fa-layer-group"></i> עליית ${aName}${suffix}</span> <span style="font-size: 0.85rem; opacity: 0.85; font-weight: normal;">(פרק ${cNum} פסוק ${vNum})</span>`;
                             body.appendChild(d);
                         };
-                        addDiv(colMikraBody);
+                        if (colMikraBody) addDiv(colMikraBody);
                         if (colPeshatBody) addDiv(colPeshatBody, ' - פשט');
                         if (colSimpleBody) addDiv(colSimpleBody, ' - הסבר פשוט');
                     }
 
-                    const divM = document.createElement('div');
-                    divM.className = 'tp-split-verse-item';
-                    divM.setAttribute('data-vkey', vKey);
-                    divM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
-                    divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
-                    colMikraBody.appendChild(divM);
+                    let divM = null;
+                    if (colMikraBody) {
+                        divM = document.createElement('div');
+                        divM.className = 'tp-split-verse-item';
+                        divM.setAttribute('data-vkey', vKey);
+                        divM.title = `${v.bookHeb} פרק ${cNum} פסוק ${vNum} (פרשת ${v.parasha} • לחץ לפירוט)`;
+                        divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
+                        colMikraBody.appendChild(divM);
+                    }
 
                     let divP = null;
                     if (colPeshatBody) {
@@ -9296,10 +9856,10 @@ function initParashotView() {
                         colSimpleBody.appendChild(divS);
                     }
 
-                    bindSyncedVerseGroup([divM, divP, divS], v, divM);
+                    bindSyncedVerseGroup([divM, divP, divS], v, divM || divP || divS);
                 });
 
-                splitContainer.appendChild(colMikra);
+                if (colMikra) splitContainer.appendChild(colMikra);
                 if (colPeshat) splitContainer.appendChild(colPeshat);
                 if (colSimple) splitContainer.appendChild(colSimple);
                 textContent.appendChild(splitContainer);
@@ -9330,6 +9890,12 @@ function initParashotView() {
                     let parashaInfo = v.parasha ? ` • פרשת ${v.parasha}` : '';
                     if (v.aliyahName) parashaInfo += `, ${v.aliyahName}`;
 
+                    const mikraBlock = showM ? `
+                        <div class="tp-row-mikra">
+                            ${PvState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span> ` : ''}${mikraText}
+                        </div>
+                    ` : '';
+
                     const peshatBlock = showP ? `
                         <div class="tp-row-peshat">
                             <span class="tp-row-peshat-badge"><i class="fa-solid fa-feather-pointed"></i> פשט</span>
@@ -9355,9 +9921,7 @@ function initParashotView() {
                                 </button>
                             </div>
                         </div>
-                        <div class="tp-row-mikra">
-                            ${PvState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span> ` : ''}${mikraText}
-                        </div>
+                        ${mikraBlock}
                         ${peshatBlock}
                         ${simpleBlock}
                     `;
@@ -9606,8 +10170,10 @@ function initTanakhPeshatView() {
     const layoutContinuous3Btn = document.getElementById('tp-layout-continuous3');
     const layoutSplitBtn = document.getElementById('tp-layout-split');
     const layoutRowsBtn = document.getElementById('tp-layout-rows');
+    const toggleMikraBtn = document.getElementById('tp-toggle-mikra');
     const togglePeshatBtn = document.getElementById('tp-toggle-peshat');
     const toggleSimpleBtn = document.getElementById('tp-toggle-simple');
+    const toggleChazalBtn = document.getElementById('tp-toggle-chazal');
     const nikudWithBtn = document.getElementById('tp-nikud-with');
     const nikudWithoutBtn = document.getElementById('tp-nikud-without');
     const boldBtn = document.getElementById('tp-bold-btn');
@@ -9659,6 +10225,7 @@ function initTanakhPeshatView() {
         book: 'בראשית',
         chapter: 1, // number (1, 2, ...) or 'all'
         layout: 'aligned', // 'aligned' | 'continuous' | 'continuous3' | 'split' | 'rows'
+        showMikra: true,
         showPeshat: true,
         showSimple: true,
         withNikud: true,
@@ -9692,6 +10259,7 @@ function initTanakhPeshatView() {
             if (saved && typeof saved === 'object') {
                 if (saved.layout === 'split3') saved.layout = 'aligned';
                 if (['aligned', 'continuous', 'continuous3', 'split', 'rows'].includes(saved.layout)) TpState.layout = saved.layout;
+                if (typeof saved.showMikra === 'boolean') TpState.showMikra = saved.showMikra;
                 if (typeof saved.showPeshat === 'boolean') TpState.showPeshat = saved.showPeshat;
                 if (typeof saved.showSimple === 'boolean') TpState.showSimple = saved.showSimple;
                 if (typeof saved.withNikud === 'boolean') TpState.withNikud = saved.withNikud;
@@ -9712,6 +10280,7 @@ function initTanakhPeshatView() {
         try {
             localStorage.setItem(DISPLAY_PREFS_KEY, JSON.stringify({
                 layout: TpState.layout,
+                showMikra: TpState.showMikra,
                 showPeshat: TpState.showPeshat,
                 showSimple: TpState.showSimple,
                 withNikud: TpState.withNikud,
@@ -9774,6 +10343,9 @@ function initTanakhPeshatView() {
         if (!skipUiRefresh && typeof renderStartedBooksUI === 'function') {
             renderStartedBooksUI();
         }
+        if (!skipUiRefresh && typeof refreshTanakhBookSelectStatus === 'function') {
+            refreshTanakhBookSelectStatus();
+        }
     }
 
     function removeBookFromHistory(book) {
@@ -9820,6 +10392,7 @@ function initTanakhPeshatView() {
         if (chapter === 'all' || !chapter) return false;
         const nextState = !isChapterRead(book, chapter);
         setChapterReadStatus(book, chapter, nextState);
+        if (typeof refreshTanakhBookSelectStatus === 'function') refreshTanakhBookSelectStatus();
         return nextState;
     }
 
@@ -10660,6 +11233,11 @@ function initTanakhPeshatView() {
         let listHtml = '';
         items.forEach(item => {
             const isCurr = (item.book === TpState.book);
+            const isCompleted = item.totalChapters > 0 && item.readCount >= item.totalChapters;
+            const statusCls = isCompleted ? ' is-completed' : ' is-started';
+            const statusBadge = isCompleted
+                ? '<span class="tp-started-status-badge is-completed">הושלם ✓</span>'
+                : '<span class="tp-started-status-badge is-started">בתהליך</span>';
             const resumeLabel = item.resumeChapter === 'all'
                 ? 'כל פרקי הספר'
                 : `פרק ${numberToHebrew(item.resumeChapter)}`;
@@ -10669,10 +11247,13 @@ function initTanakhPeshatView() {
 
             listHtml += `
                 <div class="tp-started-book-row">
-                    <button type="button" class="tp-started-book-item${isCurr ? ' is-current' : ''}" data-started-book="${tpEscapeHtml(item.book)}" data-started-chap="${item.resumeChapter}">
+                    <button type="button" class="tp-started-book-item${statusCls}${isCurr ? ' is-current' : ''}" data-started-book="${tpEscapeHtml(item.book)}" data-started-chap="${item.resumeChapter}">
                         <div class="tp-started-book-top">
                             <span class="tp-started-book-name">${tpEscapeHtml(item.book)}</span>
-                            ${isCurr ? '<span class="tp-started-current-badge">נוכחי</span>' : ''}
+                            <span style="display: inline-flex; gap: 0.25rem; align-items: center;">
+                                ${isCurr ? '<span class="tp-started-current-badge">נוכחי</span>' : ''}
+                                ${statusBadge}
+                            </span>
                         </div>
                         <div class="tp-started-book-sub">
                             <span>המשך מ${resumeLabel}</span>
@@ -10721,7 +11302,33 @@ function initTanakhPeshatView() {
                 const bookToRemove = btn.getAttribute('data-started-remove');
                 removeBookFromHistory(bookToRemove);
                 renderStartedBooksUI();
+                refreshTanakhBookSelectStatus();
             });
+        });
+    }
+
+    function refreshTanakhBookSelectStatus() {
+        if (!bookSelect) return;
+        const startedList = getStartedBooksList();
+        const byBook = {};
+        startedList.forEach(it => { byBook[it.book] = it; });
+        Array.from(bookSelect.options).forEach(opt => {
+            const base = opt.getAttribute('data-base-label') || opt.textContent;
+            if (!opt.getAttribute('data-base-label')) opt.setAttribute('data-base-label', base);
+            const it = byBook[opt.value];
+            if (it && it.totalChapters > 0 && it.readCount >= it.totalChapters) {
+                opt.textContent = `✓ ${base}`;
+                opt.style.color = '#15803d';
+                opt.style.fontWeight = '700';
+            } else if (it) {
+                opt.textContent = `◐ ${base}`;
+                opt.style.color = '#b45309';
+                opt.style.fontWeight = '600';
+            } else {
+                opt.textContent = base;
+                opt.style.color = '';
+                opt.style.fontWeight = '';
+            }
         });
     }
 
@@ -10927,6 +11534,12 @@ function initTanakhPeshatView() {
             btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
         });
 
+        if (toggleMikraBtn) {
+            toggleMikraBtn.classList.toggle('active', TpState.showMikra);
+            toggleMikraBtn.setAttribute('aria-pressed', TpState.showMikra ? 'true' : 'false');
+            const st = toggleMikraBtn.querySelector('.tp-layer-state');
+            if (st) st.textContent = TpState.showMikra ? 'מוצג' : 'מוסתר';
+        }
         if (togglePeshatBtn) {
             togglePeshatBtn.classList.toggle('active', TpState.showPeshat);
             togglePeshatBtn.setAttribute('aria-pressed', TpState.showPeshat ? 'true' : 'false');
@@ -11001,9 +11614,27 @@ function initTanakhPeshatView() {
     });
 
     // Event: Independent Layer ON/OFF Toggles
+    function ensureTpLayerOn(toggledKey) {
+        if (!TpState.showMikra && !TpState.showPeshat && !TpState.showSimple) {
+            if (toggledKey === 'mikra') TpState.showPeshat = true;
+            else TpState.showMikra = true;
+        }
+    }
+
+    if (toggleMikraBtn) {
+        toggleMikraBtn.addEventListener('click', () => {
+            TpState.showMikra = !TpState.showMikra;
+            ensureTpLayerOn('mikra');
+            saveDisplayPrefs();
+            syncControlsUI();
+            renderView();
+        });
+    }
+
     if (togglePeshatBtn) {
         togglePeshatBtn.addEventListener('click', () => {
             TpState.showPeshat = !TpState.showPeshat;
+            ensureTpLayerOn('peshat');
             saveDisplayPrefs();
             syncControlsUI();
             renderView();
@@ -11013,9 +11644,16 @@ function initTanakhPeshatView() {
     if (toggleSimpleBtn) {
         toggleSimpleBtn.addEventListener('click', () => {
             TpState.showSimple = !TpState.showSimple;
+            ensureTpLayerOn('simple');
             saveDisplayPrefs();
             syncControlsUI();
             renderView();
+        });
+    }
+
+    if (toggleChazalBtn && window.ChazalXrefPrefs) {
+        window.ChazalXrefPrefs.bindButton(toggleChazalBtn, (isOn) => {
+            if (isOn) renderView();
         });
     }
 
@@ -11281,7 +11919,7 @@ function initTanakhPeshatView() {
             let fullText = `ספר ${TpState.book} - ${cStr}\n`;
             fullText += `==============================================\n\n`;
 
-            if ((TpState.layout === 'continuous' || TpState.layout === 'continuous3') && !TpState.showPeshat && !TpState.showSimple) {
+            if ((TpState.layout === 'continuous' || TpState.layout === 'continuous3') && !TpState.showPeshat && !TpState.showSimple && TpState.showMikra) {
                 if (TpState.layout === 'continuous3') {
                     let tripletCount = 0;
                     let currentChunk = [];
@@ -11318,9 +11956,12 @@ function initTanakhPeshatView() {
                     const text = TpState.withNikud ? v.originalText : v.cleanText;
                     const vNum = numberToHebrew(v.verse);
                     const peshat = getVersePeshat(v);
-                    fullText += `(${vNum}) [מקרא]: ${text}`;
-                    fullText += formatVerseLayerCopyText(v, peshat);
-                    fullText += `\n\n`;
+                    const layersCopy = formatVerseLayerCopyText(v, peshat);
+                    if (!TpState.showMikra && layersCopy) {
+                        fullText += `(${vNum})${layersCopy}\n\n`;
+                    } else {
+                        fullText += `(${vNum}) [מקרא]: ${text}${layersCopy}\n\n`;
+                    }
                 });
             }
 
@@ -11892,8 +12533,13 @@ function initTanakhPeshatView() {
         const hasPeshat = isPeshatAvailable(TpState.book);
         const showP = TpState.showPeshat && hasPeshat;
         const showS = TpState.showSimple && hasPeshat;
-        const activeCols = 1 + (showP ? 1 : 0) + (showS ? 1 : 0);
+        const showM = TpState.showMikra || (!showP && !showS);
+        const activeCols = (showM ? 1 : 0) + (showP ? 1 : 0) + (showS ? 1 : 0);
         const colsClass = `cols-${activeCols}`;
+        if (window.ReaderWidthEngine) {
+            const tpMount = document.getElementById('tp-width-toolbar-mount');
+            window.ReaderWidthEngine.setActiveCols(viewSection, tpMount, 'tanakh_peshat', activeCols);
+        }
 
         const prepareVerseData = (v) => {
             const vKey = `${v.chapter}_${v.verse}`;
@@ -11917,10 +12563,11 @@ function initTanakhPeshatView() {
             const header = document.createElement('div');
             header.className = `tp-aligned-header ${colsClass}`;
             header.innerHTML = `
+                ${showM ? `
                 <div class="tp-aligned-th">
                     <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
                     <span style="font-size: 0.8rem; font-weight: normal; opacity: 0.8;">(לשון המקרא)</span>
-                </div>
+                </div>` : ''}
                 ${showP ? `
                 <div class="tp-aligned-th">
                     <span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span>
@@ -11948,7 +12595,10 @@ function initTanakhPeshatView() {
                 row.className = `tp-aligned-row ${colsClass}`;
                 row.setAttribute('data-vkey', vKey);
 
-                let rowHtml = `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
+                let rowHtml = '';
+                if (showM) {
+                    rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-mikra">${vNumPrefix}<div style="flex: 1;">${mikraText}</div></div>`;
+                }
                 if (showP) {
                     rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-peshat">${vNumPrefix}<div style="flex: 1;">${peshatText || '<span style="color: var(--text-muted); font-style: italic;">—</span>'}</div></div>`;
                 }
@@ -11984,7 +12634,7 @@ function initTanakhPeshatView() {
                 return { col, flow };
             };
 
-            const mikraCol = createContCol('tp-continuous-col-mikra', `<span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">${modeBadge}</span>`);
+            const mikraCol = showM ? createContCol('tp-continuous-col-mikra', `<span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">${modeBadge}</span>`) : null;
             const peshatCol = showP ? createContCol('tp-continuous-col-peshat', `<span><i class="fa-solid fa-feather-pointed"></i> ביאור הפשט</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.8;">${modeBadge}</span>`) : null;
             const simpleCol = showS ? createContCol('tp-continuous-col-simple', `<span><i class="fa-solid fa-lightbulb"></i> במילים פשוטות</span><span style="font-size: 0.82rem; font-weight: normal; opacity: 0.85; color: var(--text-primary);">${modeBadge}</span>`) : null;
 
@@ -12004,16 +12654,18 @@ function initTanakhPeshatView() {
                         h.textContent = `פרק ${cNum}`;
                         flow.appendChild(h);
                     };
-                    addChapHead(mikraCol.flow);
+                    if (mikraCol) addChapHead(mikraCol.flow);
                     if (peshatCol) addChapHead(peshatCol.flow);
                     if (simpleCol) addChapHead(simpleCol.flow);
                 }
 
                 if (isTriplets && (tripletCount === 0 || tripletCount >= 3)) {
                     tripletCount = 0;
-                    tripletM = document.createElement('div');
-                    tripletM.className = 'tp-cont-triplet-group';
-                    mikraCol.flow.appendChild(tripletM);
+                    if (mikraCol) {
+                        tripletM = document.createElement('div');
+                        tripletM.className = 'tp-cont-triplet-group';
+                        mikraCol.flow.appendChild(tripletM);
+                    }
                     if (peshatCol) {
                         tripletP = document.createElement('div');
                         tripletP.className = 'tp-cont-triplet-group';
@@ -12026,19 +12678,22 @@ function initTanakhPeshatView() {
                     }
                 }
 
-                const targetM = isTriplets ? tripletM : mikraCol.flow;
+                const targetM = isTriplets ? tripletM : (mikraCol ? mikraCol.flow : null);
                 const targetP = isTriplets ? tripletP : (peshatCol ? peshatCol.flow : null);
                 const targetS = isTriplets ? tripletS : (simpleCol ? simpleCol.flow : null);
                 const needSpace = isTriplets ? tripletCount > 0 : (idx > 0);
 
                 const vNumInline = TpState.showVerseNumbers ? `<span class="tp-verse-num-inline">(${vNum})</span>` : '';
 
-                const spanM = document.createElement('span');
-                spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
-                spanM.setAttribute('data-vkey', vKey);
-                spanM.innerHTML = `${vNumInline}${mikraText}`;
-                if (needSpace) targetM.appendChild(document.createTextNode(' '));
-                targetM.appendChild(spanM);
+                let spanM = null;
+                if (mikraCol) {
+                    spanM = document.createElement('span');
+                    spanM.className = 'tp-cont-verse tp-cont-verse-mikra';
+                    spanM.setAttribute('data-vkey', vKey);
+                    spanM.innerHTML = `${vNumInline}${mikraText}`;
+                    if (needSpace) targetM.appendChild(document.createTextNode(' '));
+                    targetM.appendChild(spanM);
+                }
 
                 let spanP = null;
                 if (peshatCol) {
@@ -12061,10 +12716,10 @@ function initTanakhPeshatView() {
                 }
 
                 if (isTriplets) tripletCount++;
-                bindSyncedVerseGroup([spanM, spanP, spanS], v, spanM);
+                bindSyncedVerseGroup([spanM, spanP, spanS], v, spanM || spanP || spanS);
             });
 
-            grid.appendChild(mikraCol.col);
+            if (mikraCol) grid.appendChild(mikraCol.col);
             if (peshatCol) grid.appendChild(peshatCol.col);
             if (simpleCol) grid.appendChild(simpleCol.col);
             textContent.appendChild(grid);
@@ -12072,17 +12727,21 @@ function initTanakhPeshatView() {
             const splitContainer = document.createElement('div');
             splitContainer.className = `tp-split-container ${colsClass}`;
 
-            const colMikra = document.createElement('div');
-            colMikra.className = 'tp-split-column';
-            colMikra.innerHTML = `
-                <div class="tp-split-col-header">
-                    <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
-                    <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(לשון המקרא)</span>
-                </div>
-            `;
-            const colMikraBody = document.createElement('div');
-            colMikraBody.className = 'tp-split-col-body';
-            colMikra.appendChild(colMikraBody);
+            let colMikra = null;
+            let colMikraBody = null;
+            if (showM) {
+                colMikra = document.createElement('div');
+                colMikra.className = 'tp-split-column';
+                colMikra.innerHTML = `
+                    <div class="tp-split-col-header">
+                        <span><i class="fa-solid fa-book-bible"></i> הטקסט המקראי</span>
+                        <span style="font-size: 0.85rem; font-weight: normal; opacity: 0.85;">(לשון המקרא)</span>
+                    </div>
+                `;
+                colMikraBody = document.createElement('div');
+                colMikraBody.className = 'tp-split-col-body';
+                colMikra.appendChild(colMikraBody);
+            }
 
             let colPeshat = null;
             let colPeshatBody = null;
@@ -12121,16 +12780,19 @@ function initTanakhPeshatView() {
                 const vNumPrefix = TpState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span>` : '';
                 const chapterPrefix = TpState.chapter === 'all' && v.verse === 1 ? `<div style="font-weight: bold; color: var(--accent-gold); font-size: 1rem; margin: 0.8rem 0 0.3rem 0; padding-bottom: 0.2rem; border-bottom: 1px solid var(--border-gold);">פרק ${cNum}</div>` : '';
 
-                const divM = document.createElement('div');
-                divM.className = 'tp-split-verse-item';
-                divM.setAttribute('data-vkey', vKey);
-                divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
-                if (chapterPrefix) {
-                    const cDiv = document.createElement('div');
-                    cDiv.innerHTML = chapterPrefix;
-                    colMikraBody.appendChild(cDiv);
+                let divM = null;
+                if (colMikraBody) {
+                    divM = document.createElement('div');
+                    divM.className = 'tp-split-verse-item';
+                    divM.setAttribute('data-vkey', vKey);
+                    divM.innerHTML = `${vNumPrefix}<div style="flex: 1;">${mikraText}</div>`;
+                    if (chapterPrefix) {
+                        const cDiv = document.createElement('div');
+                        cDiv.innerHTML = chapterPrefix;
+                        colMikraBody.appendChild(cDiv);
+                    }
+                    colMikraBody.appendChild(divM);
                 }
-                colMikraBody.appendChild(divM);
 
                 let divP = null;
                 if (colPeshatBody) {
@@ -12160,10 +12822,10 @@ function initTanakhPeshatView() {
                     colSimpleBody.appendChild(divS);
                 }
 
-                bindSyncedVerseGroup([divM, divP, divS], v, divM);
+                bindSyncedVerseGroup([divM, divP, divS], v, divM || divP || divS);
             });
 
-            splitContainer.appendChild(colMikra);
+            if (colMikra) splitContainer.appendChild(colMikra);
             if (colPeshat) splitContainer.appendChild(colPeshat);
             if (colSimple) splitContainer.appendChild(colSimple);
             textContent.appendChild(splitContainer);
@@ -12180,6 +12842,12 @@ function initTanakhPeshatView() {
 
                 let parashaInfo = v.parasha ? ` • פרשת ${v.parasha}` : '';
                 if (v.aliyahName) parashaInfo += `, ${v.aliyahName}`;
+
+                const mikraBlock = showM ? `
+                    <div class="tp-row-mikra">
+                        ${TpState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span> ` : ''}${mikraText}
+                    </div>
+                ` : '';
 
                 const peshatBlock = showP ? `
                     <div class="tp-row-peshat">
@@ -12206,9 +12874,7 @@ function initTanakhPeshatView() {
                             </button>
                         </div>
                     </div>
-                    <div class="tp-row-mikra">
-                        ${TpState.showVerseNumbers ? `<span class="tp-verse-num">(${vNum})</span> ` : ''}${mikraText}
-                    </div>
+                    ${mikraBlock}
                     ${peshatBlock}
                     ${simpleBlock}
                 `;
@@ -12347,6 +13013,7 @@ function initTanakhPeshatView() {
     // Initial setup
     syncControlsUI();
     updateChapterSelect();
+    refreshTanakhBookSelectStatus();
     renderView();
 }
 
@@ -12455,6 +13122,9 @@ function initSeferHaChinuchView() {
         try {
             localStorage.setItem(SH_LAST_KEY, String(ShState.currentNum));
         } catch (e) {}
+        if (window.StartedBooksHub) {
+            window.StartedBooksHub.recordKabbalahVisit('sefer_hachinuch', { mitzvahNum: ShState.currentNum });
+        }
     }
 
     function getReadMap() {
@@ -12806,6 +13476,7 @@ function initSeferHaChinuchView() {
     if (markReadBtn) {
         markReadBtn.addEventListener('click', () => {
             toggleMitzvahRead(ShState.currentNum);
+            if (window.StartedBooksHub) window.StartedBooksHub.refreshScope('kabbalah');
             renderShView();
         });
     }
@@ -12920,6 +13591,11 @@ function initSeferHaChinuchView() {
         else renderShView();
     };
 
+    const shStartedMount = document.getElementById('sh-started-books-mount');
+    if (shStartedMount && window.StartedBooksHub) {
+        window.StartedBooksHub.mountButton(shStartedMount, 'kabbalah', () => 'sefer_hachinuch');
+    }
+
     loadShPrefs();
     populateParashaSelect();
     renderShView();
@@ -13004,6 +13680,12 @@ function initPhaseBBookViews() {
                     chapIdx: BState.chapIdx
                 }));
             } catch (e) {}
+            if (window.StartedBooksHub) {
+                window.StartedBooksHub.recordKabbalahVisit(meta.id, {
+                    partId: BState.partId,
+                    chapIdx: BState.chapIdx
+                });
+            }
         };
 
         const getReadMap = () => {
@@ -13071,6 +13753,7 @@ function initPhaseBBookViews() {
                             <button type="button" id="ob-prev-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;"><i class="fa-solid fa-chevron-right"></i> קודם</button>
                             <button type="button" id="ob-next-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;">הבא <i class="fa-solid fa-chevron-left"></i></button>
                             <button type="button" id="ob-read-${meta.id}" class="tp-read-toggle-btn unread"><i class="fa-regular fa-circle-check"></i> <span>למדתי פרק זה</span></button>
+                            <div id="ob-started-mount-${meta.id}" class="tp-hide-in-focus"></div>
                         </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 0.45rem; flex: 1; min-width: 210px; max-width: 340px;">
@@ -13473,6 +14156,7 @@ function initPhaseBBookViews() {
                 if (!currentLoadedData) return;
                 const c = currentLoadedData.chapters[BState.chapIdx];
                 if (c) toggleChapRead(c.id);
+                if (window.StartedBooksHub) window.StartedBooksHub.refreshScope('kabbalah');
                 renderChapterUI(currentLoadedData);
             });
         }
@@ -13577,6 +14261,11 @@ function initPhaseBBookViews() {
                 });
                 window.copyPlainText(lines.join('\n\n'), copyBtn);
             });
+        }
+
+        const obStartedMount = document.getElementById(`ob-started-mount-${meta.id}`);
+        if (obStartedMount && window.StartedBooksHub) {
+            window.StartedBooksHub.mountButton(obStartedMount, 'kabbalah', () => meta.id);
         }
 
         viewRenderers[viewId] = loadAndRender;
@@ -13760,6 +14449,7 @@ function initPhaseCOralTorahViews() {
                             <button type="button" id="ot-prev-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;"><i class="fa-solid fa-chevron-right"></i> קודם</button>
                             <button type="button" id="ot-next-${meta.id}" class="secondary-btn" style="padding: 0.4rem 0.8rem; font-size: 0.86rem; cursor: pointer;">הבא <i class="fa-solid fa-chevron-left"></i></button>
                             <button type="button" id="ot-read-${meta.id}" class="tp-read-toggle-btn unread"><i class="fa-regular fa-circle-check"></i> <span>למדתי</span></button>
+                            <div id="ot-started-mount-${meta.id}" class="tp-hide-in-focus"></div>
                         </div>
                     </div>
                     <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
@@ -13981,6 +14671,13 @@ function initPhaseCOralTorahViews() {
                 });
             }
             savePos();
+            if (window.StartedBooksHub && OState.unitId) {
+                window.StartedBooksHub.recordOralVisit(meta.id, OState.unitId, {
+                    chapIdx: OState.chapIdx,
+                    readCount,
+                    totalChapters: chaps.length
+                });
+            }
         }
 
         function runSearch(q) {
@@ -14189,6 +14886,11 @@ function initPhaseCOralTorahViews() {
             if (window.copyPlainText) window.copyPlainText(lines.join('\n\n'), copyBtn);
         });
 
+        const otStartedMount = document.getElementById(`ot-started-mount-${meta.id}`);
+        if (otStartedMount && window.StartedBooksHub) {
+            window.StartedBooksHub.mountButton(otStartedMount, 'oral', () => `${meta.id}::${OState.unitId}`);
+        }
+
         populateUnits();
         syncControlUI();
         viewRenderers[viewId] = loadAndRender;
@@ -14220,6 +14922,21 @@ function initPhaseDChazalXrefEngine() {
     const modalTitle = document.getElementById('chazal-xref-modal-title');
     const modalVerse = document.getElementById('chazal-xref-modal-verse');
     const modalBody = document.getElementById('chazal-xref-modal-body');
+
+    if (window.ChazalXrefPrefs) {
+        window.ChazalXrefPrefs.init();
+        const uvaToggle = document.getElementById('uva-toggle-chazal');
+        if (uvaToggle) {
+            window.ChazalXrefPrefs.bindButton(uvaToggle, (isOn) => {
+                if (isOn) {
+                    const inp = document.getElementById('uva-verse-input');
+                    if (inp && inp.value.trim()) {
+                        inp.dispatchEvent(new Event('input'));
+                    }
+                }
+            });
+        }
+    }
 
     const esc = s => String(s || '')
         .replace(/&/g, '&amp;')
@@ -14428,9 +15145,11 @@ function initPhaseDChazalXrefEngine() {
 
     window.attachTanakhPeshatChazalBadges = function(containerEl, verses) {
         if (!containerEl || !Array.isArray(verses) || !verses.length || !window.loadOfflineChazalLinks) return;
+        if (window.ChazalXrefPrefs && !window.ChazalXrefPrefs.isEnabled()) return;
         const firstOsis = verses[0] && verses[0].bookOsis;
         if (!firstOsis) return;
         window.loadOfflineChazalLinks(firstOsis).then(bookData => {
+            if (window.ChazalXrefPrefs && !window.ChazalXrefPrefs.isEnabled()) return;
             const vMap = (bookData && bookData.v) || {};
             verses.forEach(v => {
                 const items = vMap[`${v.chapter}:${v.verse}`];
@@ -14452,19 +15171,25 @@ function initPhaseDChazalXrefEngine() {
                     card.insertBefore(badgeBtn, card.firstChild);
                     return;
                 }
-                const alignedMikra = containerEl.querySelector(`.tp-aligned-row[data-vkey="${vKey}"] .tp-aligned-cell-mikra > div:last-child`);
-                if (alignedMikra) {
-                    alignedMikra.appendChild(badgeBtn);
+                const alignedTarget = containerEl.querySelector(`.tp-aligned-row[data-vkey="${vKey}"] .tp-aligned-cell-mikra > div:last-child`)
+                    || containerEl.querySelector(`.tp-aligned-row[data-vkey="${vKey}"] .tp-aligned-cell-peshat > div:last-child`)
+                    || containerEl.querySelector(`.tp-aligned-row[data-vkey="${vKey}"] .tp-aligned-cell-simple > div:last-child`);
+                if (alignedTarget) {
+                    alignedTarget.appendChild(badgeBtn);
                     return;
                 }
-                const splitMikra = containerEl.querySelector(`.tp-split-verse-item[data-vkey="${vKey}"]`);
-                if (splitMikra) {
-                    splitMikra.appendChild(badgeBtn);
+                const splitTarget = containerEl.querySelector(`.tp-split-verse-item[data-vkey="${vKey}"]`)
+                    || containerEl.querySelector(`.tp-split-peshat-item[data-vkey="${vKey}"]`)
+                    || containerEl.querySelector(`.tp-split-simple-item[data-vkey="${vKey}"]`);
+                if (splitTarget) {
+                    splitTarget.appendChild(badgeBtn);
                     return;
                 }
-                const contMikra = containerEl.querySelector(`.tp-cont-verse-mikra[data-vkey="${vKey}"]`);
-                if (contMikra) {
-                    contMikra.appendChild(badgeBtn);
+                const contTarget = containerEl.querySelector(`.tp-cont-verse-mikra[data-vkey="${vKey}"]`)
+                    || containerEl.querySelector(`.tp-cont-verse-peshat[data-vkey="${vKey}"]`)
+                    || containerEl.querySelector(`.tp-cont-verse-simple[data-vkey="${vKey}"]`);
+                if (contTarget) {
+                    contTarget.appendChild(badgeBtn);
                 }
             });
         }).catch(() => {});

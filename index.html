@@ -981,7 +981,12 @@
                         </div>
 
                         <!-- Phase D: Chazal & Jewish Thought Offline Cross-References -->
-                        <div id="uva-chazal-links-card" style="display: none; margin-top: 1.75rem; background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.5rem;">
+                        <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem; margin-bottom: 0.4rem;">
+                            <button type="button" id="uva-toggle-chazal" class="tp-layer-btn tp-layer-chazal active" aria-pressed="true" title="הדלקה או כיבוי של הצלבות חז״ל ומקורות">
+                                <i class="fa-solid fa-diagram-project"></i> <span>הצלבות חז״ל ומקורות</span> <span class="tp-layer-state">מוצג</span>
+                            </button>
+                        </div>
+                        <div id="uva-chazal-links-card" class="chazal-xref-section-wrap" style="display: none; background: var(--bg-secondary); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.5rem;">
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.65rem; margin-bottom: 1rem;">
                                 <h3 style="color: var(--accent-gold); margin: 0; font-size: 1.25rem;">
                                     <i class="fa-solid fa-diagram-project"></i> הצלבות חז״ל ומקורות במאגר האופליין
@@ -1175,11 +1180,17 @@
                                 <!-- Independent Layer ON/OFF toggles -->
                                 <div class="tp-layer-group" role="group" aria-label="שכבות ביאור">
                                     <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">שכבות:</span>
+                                    <button type="button" id="pv-toggle-mikra" class="tp-layer-btn tp-layer-mikra active" aria-pressed="true" title="הדלקה או כיבוי של הטקסט המקראי">
+                                        <i class="fa-solid fa-book-bible"></i> <span>טקסט מקראי</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
                                     <button type="button" id="pv-toggle-peshat" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true" title="הדלקה או כיבוי של ביאור הפשט">
                                         <i class="fa-solid fa-feather-pointed"></i> <span>ביאור הפשט</span> <span class="tp-layer-state">מוצג</span>
                                     </button>
                                     <button type="button" id="pv-toggle-simple" class="tp-layer-btn tp-layer-simple active" aria-pressed="true" title="הדלקה או כיבוי של ההסבר במילים פשוטות">
                                         <i class="fa-solid fa-lightbulb"></i> <span>במילים פשוטות</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                    <button type="button" id="pv-toggle-chazal" class="tp-layer-btn tp-layer-chazal active" aria-pressed="true" title="הדלקה או כיבוי של הצלבות חז״ל ומקורות">
+                                        <i class="fa-solid fa-diagram-project"></i> <span>הצלבות חז״ל</span> <span class="tp-layer-state">מוצג</span>
                                     </button>
                                 </div>
                             </div>
@@ -1449,11 +1460,17 @@
                                 <!-- Independent Layer ON/OFF toggles -->
                                 <div class="tp-layer-group" role="group" aria-label="שכבות ביאור">
                                     <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">שכבות:</span>
+                                    <button type="button" id="tp-toggle-mikra" class="tp-layer-btn tp-layer-mikra active" aria-pressed="true" title="הדלקה או כיבוי של הטקסט המקראי">
+                                        <i class="fa-solid fa-book-bible"></i> <span>טקסט מקראי</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
                                     <button type="button" id="tp-toggle-peshat" class="tp-layer-btn tp-layer-peshat active" aria-pressed="true" title="הדלקה או כיבוי של ביאור הפשט">
                                         <i class="fa-solid fa-feather-pointed"></i> <span>ביאור הפשט</span> <span class="tp-layer-state">מוצג</span>
                                     </button>
                                     <button type="button" id="tp-toggle-simple" class="tp-layer-btn tp-layer-simple active" aria-pressed="true" title="הדלקה או כיבוי של ההסבר במילים פשוטות">
                                         <i class="fa-solid fa-lightbulb"></i> <span>במילים פשוטות</span> <span class="tp-layer-state">מוצג</span>
+                                    </button>
+                                    <button type="button" id="tp-toggle-chazal" class="tp-layer-btn tp-layer-chazal active" aria-pressed="true" title="הדלקה או כיבוי של הצלבות חז״ל ומקורות">
+                                        <i class="fa-solid fa-diagram-project"></i> <span>הצלבות חז״ל</span> <span class="tp-layer-state">מוצג</span>
                                     </button>
                                 </div>
                             </div>
@@ -1711,6 +1728,7 @@
                                 <button type="button" id="sh-mark-read-btn" class="tp-read-toggle-btn unread" title="סמן שלמדת מצווה זו">
                                     <i class="fa-regular fa-circle-check"></i> <span>למדתי מצווה זו</span>
                                 </button>
+                                <div id="sh-started-books-mount" class="tp-hide-in-focus"></div>
                             </div>
                         </div>
 
