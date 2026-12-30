@@ -13793,6 +13793,7 @@ function initPhaseBBookViews() {
 
                 <div id="ob-search-box-${meta.id}" class="ob-search-results-box tp-hide-in-focus" style="display: none;"></div>
                 <div id="ob-banner-${meta.id}" class="tp-stats-ribbon tp-hide-in-focus" style="background: rgba(var(--accent-gold-rgb), 0.06); border: 1px solid var(--border-gold); border-radius: var(--border-radius-md); padding: 0.85rem 1.25rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;"></div>
+                <div id="ob-summary-${meta.id}" class="tp-chapter-summary-card tp-hide-in-focus" style="display: none; margin-bottom: 1rem;"></div>
 
                 <div class="ob-reader-card" style="background: var(--bg-card); border: 1px solid var(--border-gold); border-radius: var(--border-radius-lg); padding: 1.65rem 2rem; box-shadow: var(--shadow-card); min-height: 360px;">
                     <div id="ob-content-${meta.id}" class="ob-reader-content" style="font-size: 20px; direction: rtl; color: var(--text-primary); transition: font-size 0.2s;">
@@ -13813,6 +13814,12 @@ function initPhaseBBookViews() {
         const searchBox = document.getElementById(`ob-search-box-${meta.id}`);
         const pillsEl = document.getElementById(`ob-pills-${meta.id}`);
         const bannerEl = document.getElementById(`ob-banner-${meta.id}`);
+        const summaryEl = document.getElementById(`ob-summary-${meta.id}`);
+        let currentSummaryMap = {};
+        let summaryCollapsed = false;
+        try {
+            summaryCollapsed = localStorage.getItem(`ob_sum_collapsed_${meta.id}`) === '1';
+        } catch (e) {}
         const contentEl = document.getElementById(`ob-content-${meta.id}`);
         const nikudOnBtn = document.getElementById(`ob-nikud-on-${meta.id}`);
         const nikudOffBtn = document.getElementById(`ob-nikud-off-${meta.id}`);
@@ -13899,10 +13906,12 @@ function initPhaseBBookViews() {
             return idxs.length > 0 ? idxs : chapters.map((_, i) => i);
         }
 
-        function renderChapterUI(data, simpleMapArg) {
+        function renderChapterUI(data, simpleMapArg, summaryMapArg) {
             currentLoadedData = data;
             if (simpleMapArg !== undefined) currentSimpleMap = simpleMapArg || {};
+            if (summaryMapArg !== undefined) currentSummaryMap = summaryMapArg || {};
             const sMap = currentSimpleMap || {};
+            const sumMap = currentSummaryMap || {};
             const chapters = (data && Array.isArray(data.chapters)) ? data.chapters : [];
             if (chapters.length === 0) {
                 contentEl.innerHTML = '<div class="tp-notice-box">לא נמצאו פרקים זמינים.</div>';
@@ -13993,6 +14002,42 @@ function initPhaseBBookViews() {
                         סה״כ <strong>${activeChap.paragraphs.length}</strong> פסקאות
                     </div>
                 `;
+            }
+
+            if (summaryEl) {
+                const bullets = Array.isArray(sumMap[activeChap.id]) ? sumMap[activeChap.id] : [];
+                if (!bullets.length) {
+                    summaryEl.style.display = 'none';
+                    summaryEl.innerHTML = '';
+                } else {
+                    summaryEl.style.display = '';
+                    summaryEl.classList.toggle('is-collapsed', summaryCollapsed);
+                    summaryEl.innerHTML = `
+                        <div class="tp-chapter-summary-header">
+                            <div class="tp-chapter-summary-title">
+                                <i class="fa-solid fa-list-ul"></i>
+                                <span>סיכום הפרק בנקודות (${bullets.length})</span>
+                            </div>
+                            <button type="button" id="ob-summary-toggle-${meta.id}" class="tp-chip-btn tp-chapter-summary-toggle" aria-expanded="${!summaryCollapsed}">
+                                <i class="fa-solid fa-chevron-${summaryCollapsed ? 'down' : 'up'}"></i>
+                                <span>${summaryCollapsed ? 'הצג סיכום' : 'הסתר סיכום'}</span>
+                            </button>
+                        </div>
+                        <ul class="ob-chapter-summary-bullets">
+                            ${bullets.map(b => `<li>${esc(BState.withNikud ? b : stripN(b))}</li>`).join('')}
+                        </ul>
+                    `;
+                    const sumTogBtn = summaryEl.querySelector(`#ob-summary-toggle-${meta.id}`);
+                    if (sumTogBtn) {
+                        sumTogBtn.addEventListener('click', () => {
+                            summaryCollapsed = !summaryCollapsed;
+                            try { localStorage.setItem(`ob_sum_collapsed_${meta.id}`, summaryCollapsed ? '1' : '0'); } catch (e) {}
+                            summaryEl.classList.toggle('is-collapsed', summaryCollapsed);
+                            sumTogBtn.setAttribute('aria-expanded', summaryCollapsed ? 'false' : 'true');
+                            sumTogBtn.innerHTML = `<i class="fa-solid fa-chevron-${summaryCollapsed ? 'down' : 'up'}"></i> <span>${summaryCollapsed ? 'הצג סיכום' : 'הסתר סיכום'}</span>`;
+                        });
+                    }
+                }
             }
 
             // Live search results across currently loaded book/part (original + translation + simple)
@@ -14091,10 +14136,11 @@ function initPhaseBBookViews() {
             contentEl.innerHTML = `<div style="text-align: center; padding: 2rem; color: var(--text-muted);">טוען את ${esc(meta.titleHeb)} מהמאגר המקומי...</div>`;
             Promise.all([
                 window.loadOfflineBookData(meta.id, BState.partId),
-                (window.loadOfflineBookSimple ? window.loadOfflineBookSimple(meta.id, BState.partId) : Promise.resolve({})).catch(() => ({}))
+                (window.loadOfflineBookSimple ? window.loadOfflineBookSimple(meta.id, BState.partId) : Promise.resolve({})).catch(() => ({})),
+                (window.loadOfflineBookSummaries ? window.loadOfflineBookSummaries(meta.id, BState.partId) : Promise.resolve({})).catch(() => ({}))
             ])
-                .then(([data, simpleMap]) => {
-                    renderChapterUI(data, simpleMap);
+                .then(([data, simpleMap, summaryMap]) => {
+                    renderChapterUI(data, simpleMap, summaryMap);
                     if (typeof pendingHighlightParaIdx === 'number' && pendingHighlightParaIdx >= 0) {
                         const targetEl = contentEl.querySelector(`[data-para-idx="${pendingHighlightParaIdx}"]`);
                         if (targetEl) {

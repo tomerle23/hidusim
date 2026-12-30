@@ -4655,6 +4655,26 @@ body.chazal-xref-hidden .chazal-xref-section-wrap {
     display: none !important;
 }
 
+.ob-chapter-summary-bullets {
+    margin: 0.4rem 0 0 0;
+    padding: 0 1.25rem 0 0.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+    color: var(--text-primary);
+    font-size: 0.96rem;
+    line-height: 1.65;
+    list-style: disc;
+}
+
+.ob-chapter-summary-bullets li::marker {
+    color: var(--accent-gold);
+}
+
+.tp-chapter-summary-card.is-collapsed .ob-chapter-summary-bullets {
+    display: none;
+}
+
 .tp-started-current-badge {
     font-size: 0.72rem;
     font-weight: 700;
