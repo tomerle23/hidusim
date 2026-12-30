@@ -224,3 +224,25 @@ window.loadOfflineBookSimple = function(bookId, partId) {
         () => Boolean(window.OfflineBooksSimple && window.OfflineBooksSimple[bookId])
     ).then(() => window.OfflineBooksSimple[bookId] || {});
 };
+
+window.OfflineBooksSummaries = window.OfflineBooksSummaries || {};
+window.OfflineZoharSummaries = window.OfflineZoharSummaries || {};
+window.PhaseBSummariesManifest = {"zohar": ["Deut", "Exod", "Gen", "Lev", "Num", "intro"], "chovot_halevavot": true, "kuzari": true, "likutei_moharan": true, "mesillat_yesharim": true, "moreh_nevukhim": true, "orchot_tzadikim": true, "tanya": true};
+
+window.loadOfflineBookSummaries = function(bookId, partId) {
+    const mf = window.PhaseBSummariesManifest || {};
+    if (bookId === 'zohar') {
+        const pid = partId || 'intro';
+        const partsList = Array.isArray(mf.zohar) ? mf.zohar : [];
+        if (!partsList.includes(pid)) return Promise.resolve({});
+        return window.loadOfflineScript(
+            `offline_data/books_summaries/zohar/${pid}.js`,
+            () => Boolean(window.OfflineZoharSummaries && window.OfflineZoharSummaries[pid])
+        ).then(() => window.OfflineZoharSummaries[pid] || {});
+    }
+    if (!mf[bookId]) return Promise.resolve({});
+    return window.loadOfflineScript(
+        `offline_data/books_summaries/${bookId}.js`,
+        () => Boolean(window.OfflineBooksSummaries && window.OfflineBooksSummaries[bookId])
+    ).then(() => window.OfflineBooksSummaries[bookId] || {});
+};
