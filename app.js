@@ -7569,6 +7569,7 @@ window.formatAiryParagraphs = function(htmlStr) {
 
     const rawBlocks = raw.split(/\n+/).flatMap(b => b.split(dialogueCueRe)).map(b => b.trim()).filter(Boolean);
     const outBlocks = [];
+    let sentCounter = 0;
     rawBlocks.forEach(blk => {
         const sents = splitSentences(blk);
         // Group short sentences into airy sub-paragraphs (~320 chars max each)
@@ -7576,7 +7577,7 @@ window.formatAiryParagraphs = function(htmlStr) {
         let bufLen = 0;
         sents.forEach(s => {
             const sLen = s.replace(/<[^>]+>/g, '').length;
-            const wrapped = `<span class="airy-sent">${s}</span>`;
+            const wrapped = `<span class="airy-sent" data-sent-idx="${sentCounter++}">${s}</span>`;
             if (buf.length > 0 && (bufLen + sLen > 320 || s.startsWith('אמר הכוזרי') || s.startsWith('אָמַר הַכּוּזָרִי') || s.startsWith('אמר החבר') || s.startsWith('אָמַר הֶחָבֵר'))) {
                 outBlocks.push(buf.join(' '));
                 buf = [wrapped];
@@ -7619,10 +7620,47 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
         }
     };
 
+    const SENT_READ_KEY = 'tanakh_sent_read_upto_v1';
+    const loadSentReadMap = () => {
+        try { return JSON.parse(localStorage.getItem(SENT_READ_KEY) || '{}') || {}; }
+        catch (e) { return {}; }
+    };
+    const saveSentReadMap = (m) => {
+        try { localStorage.setItem(SENT_READ_KEY, JSON.stringify(m)); } catch (e) {}
+    };
+    const applySentReadState = (rootEl, key) => {
+        const map = loadSentReadMap();
+        const upto = typeof map[key] === 'number' ? map[key] : -1;
+        rootEl.querySelectorAll('.airy-sent[data-sent-idx]').forEach(sp => {
+            const si = parseInt(sp.getAttribute('data-sent-idx'), 10);
+            sp.classList.toggle('sent-read', si <= upto);
+        });
+    };
+
     const bindNodes = (nodes, item, anchorEl) => {
         const list = nodes.filter(Boolean);
-        list.forEach(el => {
+        list.forEach((el, nIdx) => {
+            const sKey = `${item.markKey || item.vKey}:n${nIdx}`;
+            applySentReadState(el, sKey);
             el.addEventListener('click', (e) => {
+                const sentEl = e.target && e.target.closest ? e.target.closest('.airy-sent[data-sent-idx]') : null;
+                const activeTool = (window.VerseMarksEngine && typeof window.VerseMarksEngine.getTool === 'function')
+                    ? window.VerseMarksEngine.getTool()
+                    : 'read';
+                if (sentEl && activeTool === 'read') {
+                    e.stopPropagation();
+                    const clickedIdx = parseInt(sentEl.getAttribute('data-sent-idx'), 10);
+                    const map = loadSentReadMap();
+                    const prev = typeof map[sKey] === 'number' ? map[sKey] : -1;
+                    if (clickedIdx === prev) {
+                        delete map[sKey];
+                    } else {
+                        map[sKey] = clickedIdx;
+                    }
+                    saveSentReadMap(map);
+                    applySentReadState(el, sKey);
+                    return;
+                }
                 e.stopPropagation();
                 if (window.VerseMarksEngine) {
                     window.VerseMarksEngine.handleVerseClick(e, item, containerEl, item.vKey, null, anchorEl || list[0], updateCtr);

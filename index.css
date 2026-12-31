@@ -22,14 +22,14 @@ body, body[data-bg="parchment"] {
     --shadow-card: 0 8px 30px rgba(44, 30, 21, 0.08);
 }
 body[data-bg="dark"] {
-    --bg-primary: #0F131D;
-    --bg-secondary: #171E2E;
-    --bg-card: #1C2437;
-    --bg-card-hover: #222B42;
-    --border-color: #2D3A55;
+    --bg-primary: #050507;
+    --bg-secondary: #0A0B0E;
+    --bg-card: #101115;
+    --bg-card-hover: #181A20;
+    --border-color: #262932;
     --border-gold: #D4AF37;
-    --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.25);
-    --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.4);
+    --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.45);
+    --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.6);
 }
 body[data-bg="white"] {
     --bg-primary: #FFFFFF;
@@ -4700,11 +4700,35 @@ body.chazal-xref-hidden .chazal-xref-section-wrap {
 }
 
 .airy-sent:hover {
-    background-color: rgba(var(--accent-gold-rgb), 0.22);
+    background-color: rgba(var(--accent-gold-rgb), 0.38);
 }
 
 body[data-bg="dark"] .airy-sent:hover {
-    background-color: rgba(250, 204, 21, 0.2);
+    background-color: rgba(250, 204, 21, 0.36);
+}
+
+.airy-sent.sent-read {
+    background-color: rgba(39, 174, 96, 0.24);
+}
+
+body[data-bg="dark"] .airy-sent.sent-read {
+    background-color: rgba(74, 222, 128, 0.28);
+}
+
+.airy-sent.sent-read:hover {
+    background-color: rgba(39, 174, 96, 0.42);
+}
+
+body[data-bg="dark"] .airy-sent.sent-read:hover {
+    background-color: rgba(74, 222, 128, 0.42);
+}
+
+.tp-aligned-row:has(.airy-sent):hover,
+.tp-split-verse-item:has(.airy-sent):hover,
+.tp-split-peshat-item:has(.airy-sent):hover,
+.tp-split-simple-item:has(.airy-sent):hover,
+.tp-row-card:has(.airy-sent):hover {
+    background: transparent;
 }
 
 .tp-started-current-badge {
