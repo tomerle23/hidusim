@@ -2485,9 +2485,17 @@ body[data-bg="dark"] .index-chapter-btn.has-commentaries:hover {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
     margin-bottom: 0.65rem;
     font-size: 0.9rem;
     color: var(--text-muted);
+}
+
+.sh-all-pills-scroll {
+    max-height: 220px;
+    overflow-y: auto;
+    padding-left: 0.25rem;
 }
 
 .tp-chapter-pills-list {
@@ -4673,6 +4681,30 @@ body.chazal-xref-hidden .chazal-xref-section-wrap {
 
 .tp-chapter-summary-card.is-collapsed .ob-chapter-summary-bullets {
     display: none;
+}
+
+.airy-subpara {
+    display: block;
+    margin-bottom: 0.72em;
+    line-height: 1.85;
+}
+
+.airy-subpara:last-child {
+    margin-bottom: 0;
+}
+
+.airy-sent {
+    border-radius: 4px;
+    padding: 0 2px;
+    transition: background-color 0.12s ease;
+}
+
+.airy-sent:hover {
+    background-color: rgba(var(--accent-gold-rgb), 0.22);
+}
+
+body[data-bg="dark"] .airy-sent:hover {
+    background-color: rgba(250, 204, 21, 0.2);
 }
 
 .tp-started-current-badge {

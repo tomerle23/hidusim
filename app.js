@@ -804,10 +804,13 @@ async function saveToServer(key, data) {
 function initNavigation() {
     const navLinks = document.querySelectorAll('.nav-link');
     const pageViews = document.querySelectorAll('.page-view');
+    const toolsMenuBtn = document.getElementById('nav-tools-menu-btn');
+    const toolsMenu = document.getElementById('nav-tools-menu');
     const kabMenuBtn = document.getElementById('nav-kabbalah-menu-btn');
     const kabMenu = document.getElementById('nav-kabbalah-menu');
     const oralMenuBtn = document.getElementById('nav-oral-torah-menu-btn');
     const oralMenu = document.getElementById('nav-oral-torah-menu');
+    const TOOLS_VIEW_IDS = ['gematria-view', 'word-repetition-view', 'rashei-teivot-view', 'anagram-finder-view'];
 
     function setDropdownOpen(btn, menu, open) {
         if (!menu || !btn) return;
@@ -820,14 +823,45 @@ function initNavigation() {
         }
     }
 
+    function setToolsMenuOpen(open) {
+        if (open) {
+            setDropdownOpen(kabMenuBtn, kabMenu, false);
+            setDropdownOpen(oralMenuBtn, oralMenu, false);
+        }
+        setDropdownOpen(toolsMenuBtn, toolsMenu, open);
+    }
+
     function setKabMenuOpen(open) {
-        if (open) setDropdownOpen(oralMenuBtn, oralMenu, false);
+        if (open) {
+            setDropdownOpen(toolsMenuBtn, toolsMenu, false);
+            setDropdownOpen(oralMenuBtn, oralMenu, false);
+        }
         setDropdownOpen(kabMenuBtn, kabMenu, open);
     }
 
     function setOralMenuOpen(open) {
-        if (open) setDropdownOpen(kabMenuBtn, kabMenu, false);
+        if (open) {
+            setDropdownOpen(toolsMenuBtn, toolsMenu, false);
+            setDropdownOpen(kabMenuBtn, kabMenu, false);
+        }
         setDropdownOpen(oralMenuBtn, oralMenu, open);
+    }
+
+    if (toolsMenuBtn && toolsMenu) {
+        toolsMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setToolsMenuOpen(toolsMenu.style.display !== 'flex');
+        });
+        document.addEventListener('click', (e) => {
+            if (toolsMenu.style.display === 'flex' && !toolsMenu.contains(e.target) && !toolsMenuBtn.contains(e.target)) {
+                setToolsMenuOpen(false);
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && toolsMenu.style.display === 'flex') {
+                setToolsMenuOpen(false);
+            }
+        });
     }
 
     if (kabMenuBtn && kabMenu) {
@@ -871,12 +905,16 @@ function initNavigation() {
             
             navLinks.forEach(l => l.classList.remove('active'));
             link.classList.add('active');
+            if (toolsMenuBtn) {
+                toolsMenuBtn.classList.toggle('active', TOOLS_VIEW_IDS.includes(targetId));
+            }
             if (kabMenuBtn) {
                 kabMenuBtn.classList.toggle('active', targetId.startsWith('book-') || targetId === 'sefer-hachinuch-view');
             }
             if (oralMenuBtn) {
                 oralMenuBtn.classList.toggle('active', targetId.startsWith('oral-'));
             }
+            setToolsMenuOpen(false);
             setKabMenuOpen(false);
             setOralMenuOpen(false);
 
@@ -7498,6 +7536,65 @@ window.renderReaderLayoutsHtml = function(prefix, activeLayout) {
     `;
 };
 
+window.formatAiryParagraphs = function(htmlStr) {
+    if (!htmlStr || htmlStr === '—') return htmlStr || '—';
+    const raw = String(htmlStr);
+    // Split on dialogue cues first (e.g. Kuzari: אמר הכוזרי: / אמר החבר:)
+    const dialogueCueRe = /(?<=[^\n])\s+(?=(?:אָמַר הַכּוּזָרִי|אמר הכוזרי|אָמַר הֶחָבֵר|אמר החבר|אָמַר לוֹ|אמר לו):)/g;
+    // Split sentences safely on punctuation followed by whitespace (avoiding splitting inside HTML tags)
+    const splitSentences = (block) => {
+        const sents = [];
+        let cur = '';
+        let inTag = false;
+        for (let i = 0; i < block.length; i++) {
+            const ch = block[i];
+            if (ch === '<') inTag = true;
+            else if (ch === '>') inTag = false;
+            cur += ch;
+            if (!inTag && (ch === '.' || ch === '?' || ch === '!' || ch === ':')) {
+                const next = block[i + 1];
+                if (next === ' ' || next === '\n') {
+                    // For colon, only break sentence if followed by space and long enough
+                    if (ch === ':' && cur.length < 40) continue;
+                    const trimmed = cur.trim();
+                    if (trimmed) sents.push(trimmed);
+                    cur = '';
+                }
+            }
+        }
+        const tail = cur.trim();
+        if (tail) sents.push(tail);
+        return sents.length ? sents : [block];
+    };
+
+    const rawBlocks = raw.split(/\n+/).flatMap(b => b.split(dialogueCueRe)).map(b => b.trim()).filter(Boolean);
+    const outBlocks = [];
+    rawBlocks.forEach(blk => {
+        const sents = splitSentences(blk);
+        // Group short sentences into airy sub-paragraphs (~320 chars max each)
+        let buf = [];
+        let bufLen = 0;
+        sents.forEach(s => {
+            const sLen = s.replace(/<[^>]+>/g, '').length;
+            const wrapped = `<span class="airy-sent">${s}</span>`;
+            if (buf.length > 0 && (bufLen + sLen > 320 || s.startsWith('אמר הכוזרי') || s.startsWith('אָמַר הַכּוּזָרִי') || s.startsWith('אמר החבר') || s.startsWith('אָמַר הֶחָבֵר'))) {
+                outBlocks.push(buf.join(' '));
+                buf = [wrapped];
+                bufLen = sLen;
+            } else {
+                buf.push(wrapped);
+                bufLen += sLen;
+            }
+        });
+        if (buf.length) outBlocks.push(buf.join(' '));
+    });
+
+    if (outBlocks.length <= 1) {
+        return outBlocks[0] || raw;
+    }
+    return outBlocks.map(b => `<span class="airy-subpara">${b}</span>`).join('');
+};
+
 window.renderUnifiedParagraphLayout = function(containerEl, opts) {
     if (!containerEl || !opts) return;
     const items = Array.isArray(opts.items) ? opts.items : [];
@@ -7525,8 +7622,6 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
     const bindNodes = (nodes, item, anchorEl) => {
         const list = nodes.filter(Boolean);
         list.forEach(el => {
-            el.addEventListener('mouseenter', () => list.forEach(it => it.classList.add('tp-hover-sync')));
-            el.addEventListener('mouseleave', () => list.forEach(it => it.classList.remove('tp-hover-sync')));
             el.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (window.VerseMarksEngine) {
@@ -7535,6 +7630,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
             });
         });
     };
+    const fmt = (h) => (h && typeof window.formatAiryParagraphs === 'function') ? window.formatAiryParagraphs(h) : (h || '—');
 
     containerEl.innerHTML = '';
     if (opts.prefixHtml) {
@@ -7568,9 +7664,9 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
             row.setAttribute('data-para-idx', String(idx));
             const numHtml = item.shortNum ? `<span class="tp-verse-num">(${item.shortNum})</span>` : '';
             let rowHtml = '';
-            if (showO) rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-mikra">${numHtml}<div style="flex: 1;">${item.origHtml || '—'}</div></div>`;
-            if (showT) rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-peshat">${numHtml}<div style="flex: 1;">${item.transHtml || '—'}</div></div>`;
-            if (showS) rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-simple">${numHtml}<div style="flex: 1;">${item.simpleHtml || '—'}</div></div>`;
+            if (showO) rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-mikra">${numHtml}<div style="flex: 1;">${fmt(item.origHtml)}</div></div>`;
+            if (showT) rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-peshat">${numHtml}<div style="flex: 1;">${fmt(item.transHtml)}</div></div>`;
+            if (showS) rowHtml += `<div class="tp-aligned-cell tp-aligned-cell-simple">${numHtml}<div style="flex: 1;">${fmt(item.simpleHtml)}</div></div>`;
             row.innerHTML = rowHtml;
             bindNodes([row], item, row);
             table.appendChild(row);
@@ -7628,7 +7724,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                 spanO.className = 'tp-cont-verse tp-cont-verse-mikra';
                 spanO.setAttribute('data-vkey', item.vKey);
                 spanO.setAttribute('data-para-idx', String(idx));
-                spanO.innerHTML = `${numInline}${item.origHtml || '—'}`;
+                spanO.innerHTML = `${numInline}${fmt(item.origHtml)}`;
                 const targetO = isTriplets ? tripletO : origCol.flow;
                 if (needSpace) targetO.appendChild(document.createTextNode(' '));
                 targetO.appendChild(spanO);
@@ -7638,7 +7734,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                 spanT.className = 'tp-cont-verse tp-cont-verse-peshat';
                 spanT.setAttribute('data-vkey', item.vKey);
                 if (!origCol) spanT.setAttribute('data-para-idx', String(idx));
-                spanT.innerHTML = `${numInline}${item.transHtml || '—'}`;
+                spanT.innerHTML = `${numInline}${fmt(item.transHtml)}`;
                 const targetT = isTriplets ? tripletT : transCol.flow;
                 if (needSpace) targetT.appendChild(document.createTextNode(' '));
                 targetT.appendChild(spanT);
@@ -7648,7 +7744,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                 spanS.className = 'tp-cont-verse tp-cont-verse-simple';
                 spanS.setAttribute('data-vkey', item.vKey);
                 if (!origCol && !transCol) spanS.setAttribute('data-para-idx', String(idx));
-                spanS.innerHTML = `${numInline}${item.simpleHtml || '—'}`;
+                spanS.innerHTML = `${numInline}${fmt(item.simpleHtml)}`;
                 const targetS = isTriplets ? tripletS : simpleCol.flow;
                 if (needSpace) targetS.appendChild(document.createTextNode(' '));
                 targetS.appendChild(spanS);
@@ -7692,7 +7788,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                 divO.className = 'tp-split-verse-item';
                 divO.setAttribute('data-vkey', item.vKey);
                 divO.setAttribute('data-para-idx', String(idx));
-                divO.innerHTML = `${numPrefix}<div style="flex: 1;">${item.origHtml || '—'}</div>`;
+                divO.innerHTML = `${numPrefix}<div style="flex: 1;">${fmt(item.origHtml)}</div>`;
                 colO.body.appendChild(divO);
             }
             if (colT) {
@@ -7700,7 +7796,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                 divT.className = 'tp-split-peshat-item';
                 divT.setAttribute('data-vkey', item.vKey);
                 if (!colO) divT.setAttribute('data-para-idx', String(idx));
-                divT.innerHTML = `${numPrefix}<div style="flex: 1;">${item.transHtml || '—'}</div>`;
+                divT.innerHTML = `${numPrefix}<div style="flex: 1;">${fmt(item.transHtml)}</div>`;
                 colT.body.appendChild(divT);
             }
             if (colS) {
@@ -7708,7 +7804,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                 divS.className = 'tp-split-simple-item';
                 divS.setAttribute('data-vkey', item.vKey);
                 if (!colO && !colT) divS.setAttribute('data-para-idx', String(idx));
-                divS.innerHTML = `${numPrefix}<div style="flex: 1;">${item.simpleHtml || '—'}</div>`;
+                divS.innerHTML = `${numPrefix}<div style="flex: 1;">${fmt(item.simpleHtml)}</div>`;
                 colS.body.appendChild(divS);
             }
             bindNodes([divO, divT, divS], item, divO || divT || divS);
@@ -7733,12 +7829,12 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
             const transBlock = showT ? `
                 <div class="tp-row-peshat">
                     <span class="tp-row-peshat-badge"><i class="fa-solid fa-language"></i> ${transLabel}</span>
-                    <div style="flex: 1;">${item.transHtml || '—'}</div>
+                    <div style="flex: 1;">${fmt(item.transHtml)}</div>
                 </div>` : '';
             const simpleBlock = showS ? `
                 <div class="tp-row-simple">
                     <span class="tp-row-simple-badge"><i class="fa-solid fa-lightbulb"></i> ${simpleLabel}</span>
-                    <div style="flex: 1;">${item.simpleHtml || '—'}</div>
+                    <div style="flex: 1;">${fmt(item.simpleHtml)}</div>
                 </div>` : '';
 
             card.innerHTML = `
@@ -7747,7 +7843,7 @@ window.renderUnifiedParagraphLayout = function(containerEl, opts) {
                         <i class="fa-solid fa-scroll"></i> ${bannerTitle ? `${bannerTitle} • ` : ''}${metaText}
                     </div>
                 </div>
-                ${showO ? `<div class="tp-row-mikra">${numPrefix}${item.origHtml || '—'}</div>` : ''}
+                ${showO ? `<div class="tp-row-mikra">${numPrefix}${fmt(item.origHtml)}</div>` : ''}
                 ${transBlock}
                 ${simpleBlock}
             `;
@@ -13218,14 +13314,9 @@ function initSeferHaChinuchView() {
         const totalRead = all.filter(m => readMap[String(m.num)]).length;
         const pct = all.length > 0 ? Math.round((totalRead / all.length) * 100) : 0;
 
-        // Show pills for current Parasha (if <= 60 filtered, show all filtered; else show mitzvot of active mitzvah's Parasha)
-        const activeObj = all.find(m => m.num === ShState.currentNum) || filtered[0];
-        let pillPool = filtered;
-        let poolLabel = `מצוות מסוננות (${filtered.length})`;
-        if (filtered.length > 65 && activeObj) {
-            pillPool = filtered.filter(m => m.parasha === activeObj.parasha);
-            poolLabel = `מצוות בפרשת ${activeObj.parasha} (${pillPool.length})`;
-        }
+        const pillPool = filtered;
+        const poolLabel = `${filtered.length} מצוות בתצוגה`;
+        const poolRead = pillPool.filter(m => readMap[String(m.num)]).length;
 
         const pillsHtml = pillPool.map(m => {
             const read = !!readMap[String(m.num)];
@@ -13233,7 +13324,7 @@ function initSeferHaChinuchView() {
             const classes = ['tp-ch-pill'];
             if (read) classes.push('completed');
             if (active) classes.push('active');
-            return `<button type="button" class="${classes.join(' ')}" data-sh-num="${m.num}" title="מצווה ${esc(numberToHebrew(m.num))} (${m.num}): ${esc(stripN(m.title))}">
+            return `<button type="button" class="${classes.join(' ')}" data-sh-num="${m.num}" title="מצווה ${esc(numberToHebrew(m.num))} (${m.num}): ${esc(stripN(m.title))} — פרשת ${esc(m.parasha)}">
                 <span>${esc(numberToHebrew(m.num))}</span>
                 ${read ? '<i class="fa-solid fa-check" style="font-size: 0.7rem; margin-right: 0.2rem;"></i>' : ''}
             </button>`;
@@ -13241,18 +13332,22 @@ function initSeferHaChinuchView() {
 
         pillsBox.innerHTML = `
             <div class="tp-chapter-pills-header">
-                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
                     <i class="fa-solid fa-scale-balanced" style="color: #27ae60;"></i>
-                    <strong style="color: var(--text-primary);">התקדמות בתרי״ג מצוות (${esc(poolLabel)}):</strong>
-                    <span style="background: rgba(39, 174, 96, 0.15); color: #27ae60; border: 1px solid #27ae60; padding: 0.15rem 0.6rem; border-radius: 12px; font-weight: bold; font-size: 0.8rem;">
-                        נלמדו ${totalRead} מתוך ${all.length} (${pct}%)
+                    <strong style="color: var(--text-primary);">התקדמות בתרי״ג מצוות</strong>
+                    <span style="color: var(--text-muted); font-size: 0.85rem;">(${esc(poolLabel)} • נלמדו ${poolRead}/${pillPool.length})</span>
+                    <span style="background: rgba(39, 174, 96, 0.15); color: #27ae60; border: 1px solid #27ae60; padding: 0.15rem 0.65rem; border-radius: 12px; font-weight: bold; font-size: 0.8rem;">
+                        סה״כ: ${totalRead}/${all.length} (${pct}%)
                     </span>
                 </div>
-                <div class="tp-progress-bar-wrap" title="${pct}% נלמדו">
-                    <div class="tp-progress-bar-fill" style="width: ${pct}%;"></div>
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <div class="tp-progress-bar-wrap" style="width: 180px;" title="${pct}% נלמדו">
+                        <div class="tp-progress-bar-fill" style="width: ${pct}%;"></div>
+                    </div>
+                    <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); min-width: 2.4rem; text-align: left;">${pct}%</span>
                 </div>
             </div>
-            <div class="tp-chapter-pills-list">${pillsHtml}</div>
+            <div class="tp-chapter-pills-list sh-all-pills-scroll">${pillsHtml}</div>
         `;
 
         pillsBox.querySelectorAll('[data-sh-num]').forEach(btn => {

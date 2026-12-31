@@ -31,23 +31,30 @@
                 <button class="nav-link" data-target="scribe-desk-view" style="display: none;">
                     <i class="fa-solid fa-feather-pointed"></i> השולחן שלי
                 </button>
-                <button class="nav-link" data-target="gematria-view">
-                    <i class="fa-solid fa-calculator"></i> מחשבון גימטריה
-                </button>
-                <button class="nav-link" data-target="word-repetition-view">
-                    <i class="fa-solid fa-arrows-rotate"></i> חזרת מילים
-                </button>
+                <div class="nav-dropdown-wrap" id="nav-tools-dropdown">
+                    <button type="button" id="nav-tools-menu-btn" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+                        <i class="fa-solid fa-toolbox"></i> <span>כלים</span> <i class="fa-solid fa-chevron-down" style="font-size: 0.68rem;"></i>
+                    </button>
+                    <div id="nav-tools-menu" class="nav-dropdown-menu" style="display: none;" role="menu">
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="gematria-view" role="menuitem">
+                            <i class="fa-solid fa-calculator"></i> מחשבון גימטריה
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="word-repetition-view" role="menuitem">
+                            <i class="fa-solid fa-arrows-rotate"></i> חזרת מילים
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="rashei-teivot-view" role="menuitem">
+                            <i class="fa-solid fa-spell-check"></i> ראשי וסופי תיבות
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-item" data-target="anagram-finder-view" role="menuitem">
+                            <i class="fa-solid fa-shapes"></i> הרכבת מילים (אנגרמה)
+                        </button>
+                    </div>
+                </div>
                 <button class="nav-link" data-target="library-view" style="display: none;">
                     <i class="fa-solid fa-bookmark"></i> הספרייה שלי
                 </button>
-                <button class="nav-link" data-target="rashei-teivot-view">
-                    <i class="fa-solid fa-spell-check"></i> ראשי וסופי תיבות
-                </button>
                 <button class="nav-link active" data-target="verse-analysis-unified-view">
                     <i class="fa-solid fa-magnifying-glass-chart"></i> ניתוח פסוק
-                </button>
-                <button class="nav-link" data-target="anagram-finder-view">
-                    <i class="fa-solid fa-shapes"></i> הרכבת מילים (אנגרמה)
                 </button>
                 <button class="nav-link" data-target="parashot-view">
                     <i class="fa-solid fa-scroll"></i> פרשות ועליות
